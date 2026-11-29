@@ -51,6 +51,7 @@ class GuardService : AccessibilityService() {
     private var warnedForMinutesLeft: Int? = null
     private var warnedForBedtime = false
     private val launchable = HashMap<String, Boolean>()
+    private val settingsPass = SettingsPass()
     private val kidsCheck = Runnable { reloadRules() }
 
     override fun onServiceConnected() {
@@ -94,6 +95,7 @@ class GuardService : AccessibilityService() {
         main.removeCallbacks(kidsCheck)
         kids = policy
         if (policy == null) {
+            settingsPass.revoke()
             kidsLocked = false
             warnedForMinutesLeft = null
             warnedForBedtime = false
@@ -133,8 +135,14 @@ class GuardService : AccessibilityService() {
             packageManager.getLaunchIntentForPackage(pkg) != null
     }
 
+    /** Runs on the main thread, from [Guard.allowSettings]. */
+    internal fun allowSettings() {
+        settingsPass.grant(SystemClock.uptimeMillis())
+    }
+
     private fun kidsBlocks(pkg: String): Boolean {
         val policy = kids ?: return false
+        if (settingsPass.covers(pkg, SystemClock.uptimeMillis())) return false
         return KidsGate.blocks(pkg, packageName, policy.kids.approvedApps.toSet(), kidsLocked, isLaunchable(pkg))
     }
 
@@ -192,7 +200,8 @@ class GuardService : AccessibilityService() {
             foreground = pkg
             Guard.onForeground?.invoke(pkg)
         }
-        if (kids != null && kidsBlocks(pkg)) {
+        val passed = settingsPass.onWindow(pkg, pkg == packageName || isLaunchable(pkg), SystemClock.uptimeMillis())
+        if (kids != null && !passed && kidsBlocks(pkg)) {
             goHome()
             return
         }

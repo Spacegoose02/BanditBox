@@ -321,7 +321,10 @@ fun BanditBoxApp(deps: LauncherDeps, homePresses: Int, request: ShowRequest?, fo
             }
         },
         hasUsageAccess = { kidsDevice.hasUsageAccess() },
-        openUsageAccess = { deps.launch(listOf(kidsDevice.usageAccessIntent())) },
+        openUsageAccess = {
+            Guard.allowSettings()
+            deps.launch(listOf(kidsDevice.usageAccessIntent()))
+        },
         serviceOn = { GuardStatus.isServiceEnabled(context) },
     )
 
