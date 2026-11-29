@@ -14,6 +14,9 @@ object KidsGate {
         "com.android.vending", // Play Store
     )
 
+    /** The settings apps a parent's [SettingsPass] opens. The Play Store stays blocked. */
+    val PASS_PACKAGES = SETTINGS_PACKAGES - "com.android.vending"
+
     /**
      * True when a kids profile must not stay in [pkg]. [locked] means bedtime or time-up, when
      * only BanditBox itself (which shows the lock screen) may be in front.

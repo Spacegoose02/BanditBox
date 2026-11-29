@@ -42,6 +42,14 @@ object Guard {
         service?.get()?.reloadRules()
     }
 
+    /**
+     * Call on the main thread after the parent PIN, just before opening an Android settings
+     * screen, so a kids profile isn't sent straight back home from it. See [SettingsPass].
+     */
+    fun allowSettings() {
+        service?.get()?.allowSettings()
+    }
+
     /** Call after a kids profile opens or closes, its rules change, or a parent unlocks it. */
     fun kidsChanged() {
         service?.get()?.reloadRules()

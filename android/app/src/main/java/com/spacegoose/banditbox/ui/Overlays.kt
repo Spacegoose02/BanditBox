@@ -1,5 +1,6 @@
 package com.spacegoose.banditbox.ui
 
+import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -10,6 +11,7 @@ import com.spacegoose.banditbox.R
 import com.spacegoose.banditbox.apps.AppEntry
 import com.spacegoose.banditbox.apps.AppMenuAction
 import com.spacegoose.banditbox.apps.menuFor
+import com.spacegoose.banditbox.guard.Guard
 import com.spacegoose.banditbox.layout.LayoutDocument
 import com.spacegoose.banditbox.layout.LayoutEdits
 import com.spacegoose.banditbox.layout.PinHash
@@ -318,6 +320,8 @@ private fun PickFolderDialog(app: AppEntry, fromRowId: String?, ctx: OverlayCont
 @Composable
 private fun SettingsDialog(ctx: OverlayContext) {
     val close = { ctx.show(null) }
+    // On a kids profile this menu sits behind the parent PIN, so let the guard keep settings open.
+    val openSystem = { intents: List<Intent> -> close(); Guard.allowSettings(); ctx.deps.launch(intents) }
     ChoiceDialog(
         title = stringResource(R.string.settings),
         choices = listOfNotNull(
@@ -331,9 +335,9 @@ private fun SettingsDialog(ctx: OverlayContext) {
             Choice(stringResource(R.string.backup)) { ctx.show(Overlay.Backup) },
             if (ctx.deps.sync != null && !ctx.isKids) Choice(stringResource(R.string.sync_settings)) { ctx.show(Overlay.Sync) } else null,
             Choice(stringResource(R.string.hidden_apps)) { ctx.show(Overlay.HiddenApps) },
-            Choice(stringResource(R.string.android_settings)) { close(); ctx.deps.launch(SystemShortcuts.androidSettings) },
-            Choice(stringResource(R.string.network_settings)) { close(); ctx.deps.launch(SystemShortcuts.network) },
-            Choice(stringResource(R.string.install_unknown_apps)) { close(); ctx.deps.launch(SystemShortcuts.installUnknownApps) },
+            Choice(stringResource(R.string.android_settings)) { openSystem(SystemShortcuts.androidSettings) },
+            Choice(stringResource(R.string.network_settings)) { openSystem(SystemShortcuts.network) },
+            Choice(stringResource(R.string.install_unknown_apps)) { openSystem(SystemShortcuts.installUnknownApps) },
         ),
         onDismiss = close,
     )
