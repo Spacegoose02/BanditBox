@@ -66,3 +66,20 @@ cd android && ./gradlew :app:assembleRelease
 ```
 
 Without `BANDITBOX_KEYSTORE` the release APK is built unsigned, which is fine for checking R8 but won't install.
+
+## One-time setup: the fixed debug key
+
+The **Android** workflow's `banditbox-debug-apk` is what goes on the TVs over `adb`. Signed with a throwaway key per CI run, each new build would need an uninstall first, and uninstalling deletes the Keystore key that guards the TV's sync token, so the TV has to be paired with the server again. A fixed debug key avoids that: `adb install -r` updates in place and keeps everything.
+
+1. Make the key once (standard debug passwords, `android`):
+
+   ```sh
+   keytool -genkeypair -keystore banditbox-debug.jks -storetype PKCS12 -alias androiddebugkey \
+     -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android \
+     -dname "CN=BanditBox Debug,O=BanditBox,C=US"
+   ```
+
+2. Add it as the repository secret `BANDITBOX_DEBUG_KEYSTORE_BASE64` (base64 of the file, as above). Keep the `.jks` backed up.
+3. To build matching APKs locally, set `BANDITBOX_DEBUG_KEYSTORE` to the file's path.
+
+TVs that have a debug build signed with an older throwaway key need one last uninstall and re-pair to move to the fixed key; after that, updates install over the top.
