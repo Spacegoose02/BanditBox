@@ -10,6 +10,14 @@ plugins {
 val releaseVersion: String? = providers.environmentVariable("BANDITBOX_VERSION").orNull
 val keystorePath: String? = providers.environmentVariable("BANDITBOX_KEYSTORE").orNull
 
+// One fixed key for debug builds, so a newer CI debug APK installs over an older one with
+// `adb install -r`. Without it each CI runner signs with its own throwaway key, every update
+// needs an uninstall, and the uninstall wipes the Keystore key that guards the sync token
+// (the TV then has to be paired again). CI restores it from the BANDITBOX_DEBUG_KEYSTORE_BASE64
+// secret; locally, point BANDITBOX_DEBUG_KEYSTORE at the same file to build matching APKs.
+// It is a debug key: the passwords are the standard Android debug ones.
+val debugKeystorePath: String? = providers.environmentVariable("BANDITBOX_DEBUG_KEYSTORE").orNull
+
 /** 1.2.3 becomes 10203, so every release installs over the one before it. */
 fun versionCodeOf(version: String): Int {
     val parts = version.substringBefore('-').split('.').map { it.toInt() }
@@ -39,12 +47,21 @@ android {
                 keyPassword = providers.environmentVariable("BANDITBOX_KEY_PASSWORD").get()
             }
         }
+        if (debugKeystorePath != null) {
+            create("fixedDebug") {
+                storeFile = file(debugKeystorePath)
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
     }
 
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
+            if (debugKeystorePath != null) signingConfig = signingConfigs.getByName("fixedDebug")
         }
         release {
             isMinifyEnabled = true
