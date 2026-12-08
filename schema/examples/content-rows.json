@@ -9,6 +9,8 @@
     { "id": "r3", "type": "watchnext", "title": "Up next in Plex", "kinds": ["next", "new"], "apps": ["com.plexapp.android"], "limit": 10, "size": "large" },
     { "id": "r4", "type": "channel", "title": "YouTube", "package": "com.google.android.youtube.tv", "channel": "Recommended", "size": "small" },
     { "id": "r5", "type": "channel", "package": "org.jellyfin.androidtv" },
-    { "id": "r6", "type": "widget", "feed": "bingebandit.continue-watching" }
-  ]
+    { "id": "r6", "type": "widget", "feed": "bingebandit.continue-watching" },
+    { "id": "r7", "type": "recent", "title": "Recently used", "tile": { "size": "small", "style": "icon" }, "limit": 8 }
+  ],
+  "home": { "rowAlign": "top", "hero": false }
 }

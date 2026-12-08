@@ -31,11 +31,14 @@ import com.spacegoose.banditbox.layout.WatchNextKind
 /** What the row editor can ask for. */
 class RowEditorActions(
     val onRowAlign: (RowAlign) -> Unit,
+    val onHero: (Boolean) -> Unit,
     val onAddRow: () -> Unit,
+    val onAddRecent: () -> Unit,
     val onAddWatchNext: () -> Unit,
     val onAddChannel: () -> Unit,
     val onRename: (LayoutRow) -> Unit,
-    val onTile: (LayoutRow.Apps, Tile) -> Unit,
+    /** An apps row or the Recently used row. */
+    val onTile: (LayoutRow, Tile) -> Unit,
     val onContentSize: (LayoutRow, TileSize) -> Unit,
     val onKinds: (LayoutRow.WatchNext, List<WatchNextKind>) -> Unit,
     val onMove: (LayoutRow, Int) -> Unit,
@@ -47,7 +50,13 @@ class RowEditorActions(
  * what a non-app row shows, such as "Continue watching" or the channel's app.
  */
 @Composable
-fun RowEditorScreen(rows: List<LayoutRow>, rowAlign: RowAlign, rowLabel: (LayoutRow) -> String?, actions: RowEditorActions) {
+fun RowEditorScreen(
+    rows: List<LayoutRow>,
+    rowAlign: RowAlign,
+    showHero: Boolean,
+    rowLabel: (LayoutRow) -> String?,
+    actions: RowEditorActions,
+) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -58,9 +67,19 @@ fun RowEditorScreen(rows: List<LayoutRow>, rowAlign: RowAlign, rowLabel: (Layout
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = actions.onAddRow) { Text(stringResource(R.string.add_row)) }
             Button(onClick = actions.onAddWatchNext) { Text(stringResource(R.string.add_watch_next_row)) }
+            // Only one Recently used row makes sense.
+            if (rows.none { it is LayoutRow.Recent }) {
+                Button(onClick = actions.onAddRecent) { Text(stringResource(R.string.add_recent_row)) }
+            }
             Button(onClick = actions.onAddChannel) { Text(stringResource(R.string.add_channel_row)) }
+        }
+        // How the home screen is laid out, on a line of its own so the buttons fit a 1080p TV.
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // Each press moves the rows: top, center, bottom, then top again.
             Button(onClick = { actions.onRowAlign(rowAlign.next()) }) { Text(stringResource(rowAlign.label())) }
+            Button(onClick = { actions.onHero(!showHero) }) {
+                Text(stringResource(if (showHero) R.string.hero_on else R.string.hero_off))
+            }
         }
         LazyColumn(
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -86,17 +105,8 @@ fun RowEditorScreen(rows: List<LayoutRow>, rowAlign: RowAlign, rowLabel: (Layout
                     }
                     Button(onClick = { actions.onRename(row) }) { Text(stringResource(R.string.rename)) }
                     when (row) {
-                        is LayoutRow.Apps -> {
-                            Button(onClick = { actions.onTile(row, row.tile.copy(size = row.tile.size.next())) }) {
-                                Text(stringResource(row.tile.size.label()))
-                            }
-                            Button(onClick = { actions.onTile(row, row.tile.copy(style = row.tile.style.next())) }) {
-                                Text(stringResource(row.tile.style.label()))
-                            }
-                            Button(onClick = { actions.onTile(row, row.tile.copy(shape = row.tile.shape.next())) }) {
-                                Text(stringResource(row.tile.shape.label()))
-                            }
-                        }
+                        is LayoutRow.Apps -> TileButtons(row, row.tile, actions)
+                        is LayoutRow.Recent -> TileButtons(row, row.tile, actions)
                         is LayoutRow.WatchNext -> {
                             Button(onClick = { actions.onContentSize(row, row.size.next()) }) { Text(stringResource(row.size.label())) }
                             val preset = KindPreset.of(row.kinds)
@@ -114,6 +124,14 @@ fun RowEditorScreen(rows: List<LayoutRow>, rowAlign: RowAlign, rowLabel: (Layout
             }
         }
     }
+}
+
+/** Size, style and shape of a row's app tiles; each press moves to the next choice. */
+@Composable
+private fun TileButtons(row: LayoutRow, tile: Tile, actions: RowEditorActions) {
+    Button(onClick = { actions.onTile(row, tile.copy(size = tile.size.next())) }) { Text(stringResource(tile.size.label())) }
+    Button(onClick = { actions.onTile(row, tile.copy(style = tile.style.next())) }) { Text(stringResource(tile.style.label())) }
+    Button(onClick = { actions.onTile(row, tile.copy(shape = tile.shape.next())) }) { Text(stringResource(tile.shape.label())) }
 }
 
 /** What a Continue watching row includes; each press of its button moves to the next. */
@@ -135,6 +153,7 @@ private fun LayoutRow.kindLabel(): Int = when (this) {
     is LayoutRow.WatchNext -> R.string.row_kind_watch_next
     is LayoutRow.Channel -> R.string.row_kind_channel
     is LayoutRow.Widget -> R.string.row_kind_widget
+    is LayoutRow.Recent -> R.string.row_kind_recent
 }
 
 private inline fun <reified E : Enum<E>> E.next(): E {

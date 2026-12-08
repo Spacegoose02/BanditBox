@@ -30,6 +30,8 @@ data class ResolvedAppsRow(
     val title: String?,
     val tile: Tile,
     val items: List<ResolvedItem>,
+    /** False for a row the launcher fills in itself (Recently used): its items can't be moved or removed. */
+    val editable: Boolean = true,
 )
 
 /**
@@ -64,7 +66,7 @@ object LayoutResolver {
      * skipped), content rows, which are filled in from what other apps publish on the TV, and
      * widget rows, whose cards come from widget feeds at draw time.
      */
-    fun homeRows(doc: LayoutDocument, installed: Set<String>): List<HomeRow> {
+    fun homeRows(doc: LayoutDocument, installed: Set<String>, recent: List<String> = emptyList()): List<HomeRow> {
         val apps = appsRows(doc, installed).associateBy { it.id }
         return doc.rows.mapNotNull { row ->
             when (row) {
@@ -72,8 +74,21 @@ object LayoutResolver {
                 is Row.WatchNext -> HomeRow.Content(row)
                 is Row.Channel -> HomeRow.Content(row)
                 is Row.Widget -> HomeRow.Widget(row)
+                is Row.Recent -> recentRow(doc, row, installed, recent)?.let(HomeRow::Apps)
             }
         }
+    }
+
+    /**
+     * A Recently used row: [recent] (newest first) without apps that are gone, hidden or, on a
+     * kids profile, not approved, cut to the row's limit. Null when nothing is left.
+     */
+    fun recentRow(doc: LayoutDocument, row: Row.Recent, installed: Set<String>, recent: List<String>): ResolvedAppsRow? {
+        val allowed = contentAllowed(doc, installed)
+        val items = recent.distinct().filter(allowed)
+            .take(row.limit.coerceIn(1, Row.Recent.MAX_LIMIT))
+            .map(ResolvedItem::App)
+        return if (items.isEmpty()) null else ResolvedAppsRow(row.id, row.title, row.tile, items, editable = false)
     }
 
     /**

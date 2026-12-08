@@ -20,6 +20,11 @@ class DeviceSettings(context: Context) {
         get() = prefs.getString(KEY_LAUNCH_ON_BOOT, null)
         set(value) = prefs.edit().putString(KEY_LAUNCH_ON_BOOT, value).apply()
 
+    /** How many times an app was opened from the launcher; the featured area's tips stop after a few. */
+    var appOpens: Int
+        get() = prefs.getInt(KEY_APP_OPENS, 0)
+        set(value) = prefs.edit().putInt(KEY_APP_OPENS, value).apply()
+
     /**
      * True the first time it's called after the TV boots. The launcher is the first thing
      * Android opens, so this replaces a BOOT_COMPLETED receiver (which on Android 10+ may not
@@ -39,5 +44,6 @@ class DeviceSettings(context: Context) {
         const val KEY_PROFILE = "current_profile"
         const val KEY_LAUNCH_ON_BOOT = "launch_on_boot"
         const val KEY_BOOT_COUNT = "boot_count"
+        const val KEY_APP_OPENS = "app_opens"
     }
 }

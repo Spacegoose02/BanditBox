@@ -1,0 +1,11 @@
+# Baseline profile for BanditBox: code Android compiles ahead of time at install, so the home
+# screen starts and scrolls smoothly from the first launch instead of after several warm-ups.
+# androidx.profileinstaller applies it on sideloaded installs. Compose, TV Material, Coil and
+# the other libraries ship their own profiles, which the build merges in.
+#
+# Wildcard rules: every class and method of the launcher and its modules. The app is small,
+# so compiling all of it costs little space and keeps the rules correct as the code changes.
+# Lines starting with H mark methods as hot, S as run at startup, P as run after startup.
+
+Lcom/spacegoose/banditbox/**;
+HSPLcom/spacegoose/banditbox/**->**(**)**

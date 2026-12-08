@@ -191,4 +191,27 @@
     <string name="row_kind_watch_next">Continue watching</string>
     <string name="row_kind_channel">App channel</string>
     <string name="row_kind_widget">Widget (coming soon)</string>
+    <string name="row_kind_recent">Recently used</string>
+
+    <!-- Recently used row and the featured banner -->
+    <string name="recently_used">Recently used</string>
+    <string name="add_recent_row">Add Recently used</string>
+    <string name="hero_on">Banner: On</string>
+    <string name="hero_off">Banner: Off</string>
+
+    <!-- Quick settings -->
+    <string name="quick_settings">Quick settings</string>
+    <string name="qs_picture">Picture and display</string>
+    <string name="qs_sound">Sound</string>
+    <string name="qs_screensaver_now">Start screensaver</string>
+
+    <!-- Notifications in the top bar -->
+    <string name="notices">Notifications</string>
+    <string name="notice_sync_revoked">This TV was removed from %1$s. Pair it again to keep syncing.</string>
+    <string name="notice_sync_offline">Can\'t reach %1$s. Changes will sync when it\'s back.</string>
+    <string name="notice_home_button">The Home button still opens the stock home screen. Set up the Home button.</string>
+    <string name="notice_installed">%1$s was installed from the server</string>
+    <string name="notice_install_failed">%1$s couldn\'t be installed: %2$s</string>
+    <string name="notice_clear">Clear install messages</string>
+    <string name="sync_server_fallback">the BanditBox server</string>
 </resources>

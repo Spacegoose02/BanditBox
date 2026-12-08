@@ -100,6 +100,8 @@ data class Screensaver(val type: String, val timeoutMin: Int? = null, val feed: 
 @Serializable
 data class Home(
     val rowAlign: RowAlign = RowAlign.TOP,
+    /** Show the featured banner above the rows. */
+    val hero: Boolean = true,
 )
 
 /** Where the rows sit when they all fit on screen; when they don't, they scroll as usual. */
@@ -167,6 +169,24 @@ sealed interface Row {
         override val limit: Int = ContentRow.DEFAULT_LIMIT,
         override val size: TileSize = TileSize.MEDIUM,
     ) : Row, ContentRow
+
+    /**
+     * Recently used: the apps last opened on this TV with this profile, newest first. The list
+     * itself is device-only data that never syncs; only the row's place and look are in the document.
+     */
+    @Serializable
+    @SerialName("recent")
+    data class Recent(
+        override val id: String,
+        override val title: String? = null,
+        val tile: Tile = Tile(),
+        val limit: Int = DEFAULT_LIMIT,
+    ) : Row {
+        companion object {
+            const val DEFAULT_LIMIT = 10
+            const val MAX_LIMIT = 20
+        }
+    }
 }
 
 /** A row of cards that other apps publish (Watch Next, preview channels), not a row of app tiles. */

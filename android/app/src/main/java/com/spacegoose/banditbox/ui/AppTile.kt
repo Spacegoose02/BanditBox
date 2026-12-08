@@ -79,13 +79,22 @@ fun AppTile(
 
     val theme = LocalBanditTheme.current
     val iconStyle = remember(theme) { theme.iconStyle() }
-    var tile by remember(app, spec, density, iconStyle) { mutableStateOf<LoadedTile?>(null) }
+    // Art already in memory is drawn in the first frame; only art that has to be read from
+    // PackageManager loads in the background and fades in.
+    var tile by remember(app, spec, density, iconStyle) {
+        mutableStateOf(
+            visuals.cached(app, widthPx, heightPx, iconPx, preferBanner = !isIconStyle, style = iconStyle)
+                ?.let { LoadedTile(it.bitmap.asImageBitmap(), it.isBanner) },
+        )
+    }
     LaunchedEffect(app, spec, density, iconStyle) {
+        if (tile != null) return@LaunchedEffect
         tile = withContext(Dispatchers.IO) {
             visuals.tile(app, widthPx, heightPx, iconPx, preferBanner = !isIconStyle, style = iconStyle)
                 ?.let { LoadedTile(it.bitmap.asImageBitmap(), it.isBanner) }
         }
     }
+    val artAlpha by animateFloatAsState(if (tile != null) 1f else 0f, tween(160), label = "tileArt")
 
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -108,6 +117,7 @@ fun AppTile(
             modifier = Modifier.size(size),
         ) {
             val loaded = tile
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = artAlpha }) {
             when {
                 loaded != null && loaded.isBanner -> Image(
                     bitmap = loaded.bitmap,
@@ -121,6 +131,7 @@ fun AppTile(
                     }
                 }
                 else -> IconAndLabel(label = app.label, icon = loaded?.bitmap, iconSize = with(density) { iconPx.toDp() })
+            }
             }
         }
     }

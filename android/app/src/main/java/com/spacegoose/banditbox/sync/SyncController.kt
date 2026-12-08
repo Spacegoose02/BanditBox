@@ -222,7 +222,7 @@ class SyncController(context: Context, val store: LayoutStore, val storeLock: Mu
 
     /** PackageInstaller finished an install that [ApkInstaller] started. */
     fun installFinished(sha256: String, success: Boolean, detail: String) {
-        installs.finished(sha256, success)
+        installs.finished(sha256, success, detail)
         reportInstall(sha256, if (success) ApkInstaller.INSTALLED else ApkInstaller.FAILED, detail)
     }
 

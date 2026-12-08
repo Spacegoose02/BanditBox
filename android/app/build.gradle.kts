@@ -108,6 +108,10 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.tv.material)
     implementation(libs.kotlinx.coroutines.android)
+    // Compiles src/main/baseline-prof.txt (and the profiles Compose and AndroidX ship) ahead of
+    // time on sideloaded installs too, which never get Play's cloud profiles. Without it the
+    // first launches after every install or update run Compose interpreted and stutter.
+    implementation(libs.androidx.profileinstaller)
     // Posters on Continue watching and channel rows. Coil because they come from https,
     // content and android.resource URIs; its memory cache is capped in ui/Posters.kt.
     implementation(libs.coil.compose)

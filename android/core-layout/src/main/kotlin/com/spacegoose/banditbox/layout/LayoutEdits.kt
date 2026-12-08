@@ -118,6 +118,7 @@ object LayoutEdits {
                 is Row.Widget -> row.copy(title = clean)
                 is Row.WatchNext -> row.copy(title = clean)
                 is Row.Channel -> row.copy(title = clean)
+                is Row.Recent -> row.copy(title = clean)
             }
         }
     }
@@ -126,6 +127,13 @@ object LayoutEdits {
     fun addWatchNextRow(doc: LayoutDocument, title: String): Pair<LayoutDocument, String> {
         val id = nextId("r", doc.rows.map { it.id })
         val row = Row.WatchNext(id = id, title = title.trim().ifEmpty { null })
+        return doc.copy(rows = doc.rows + row).bumped() to id
+    }
+
+    /** Adds a Recently used row at the end. Returns the new document and the row's id. */
+    fun addRecentRow(doc: LayoutDocument, title: String): Pair<LayoutDocument, String> {
+        val id = nextId("r", doc.rows.map { it.id })
+        val row = Row.Recent(id = id, title = title.trim().ifEmpty { null })
         return doc.copy(rows = doc.rows + row).bumped() to id
     }
 
@@ -161,8 +169,22 @@ object LayoutEdits {
         return doc.copy(rows = rows).bumped()
     }
 
+    /** Tile look of an apps row or the Recently used row. */
     fun setTile(doc: LayoutDocument, rowId: String, tile: Tile): LayoutDocument =
-        doc.editAppsRow(rowId) { it.copy(tile = tile) }
+        doc.editRow(rowId) { row ->
+            when (row) {
+                is Row.Apps -> row.copy(tile = tile)
+                is Row.Recent -> row.copy(tile = tile)
+                else -> row
+            }
+        }
+
+    /** Show or hide the featured banner above the rows. */
+    fun setHero(doc: LayoutDocument, show: Boolean): LayoutDocument {
+        val home = doc.home ?: Home()
+        if (home.hero == show) return doc
+        return doc.copy(home = home.copy(hero = show)).bumped()
+    }
 
     /** Where the rows sit on the home screen. */
     fun setRowAlign(doc: LayoutDocument, align: RowAlign): LayoutDocument {

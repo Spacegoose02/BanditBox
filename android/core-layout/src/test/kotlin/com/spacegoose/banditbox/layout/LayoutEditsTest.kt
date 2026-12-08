@@ -25,6 +25,27 @@ class LayoutEditsTest {
     }
 
     @Test
+    fun setHeroBumpsOnlyOnChange() {
+        // Shown is the default.
+        assertSame(base, LayoutEdits.setHero(base, true))
+        val hidden = LayoutEdits.setHero(base, false)
+        assertEquals(false, hidden.home?.hero)
+        assertEquals(6L, hidden.version)
+        assertSame(hidden, LayoutEdits.setHero(hidden, false))
+    }
+
+    @Test
+    fun recentRowTakesTitleAndTile() {
+        val (doc, id) = LayoutEdits.addRecentRow(base, " Recently used ")
+        val row = doc.rows.last() as Row.Recent
+        assertEquals(id, row.id)
+        assertEquals("Recently used", row.title)
+        val icons = Tile(style = TileStyle.ICON)
+        assertEquals(icons, (LayoutEdits.setTile(doc, id, icons).rows.last() as Row.Recent).tile)
+        assertEquals("Last", (LayoutEdits.renameRow(doc, id, "Last").rows.last() as Row.Recent).title)
+    }
+
+    @Test
     fun addToRowAppendsOnceAndBumpsVersion() {
         val once = LayoutEdits.addToRow(base, "favorites", "a.four")
         assertEquals(listOf("a.one", "a.gone", "a.two", "a.three", "a.four"), items(once))

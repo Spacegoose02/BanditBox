@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "profileId": "p_main",
+  "version": 1,
+  "profile": { "name": "Main" },
+  "rows": [{ "id": "r1", "type": "recent", "limit": 50 }]
+}

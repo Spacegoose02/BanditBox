@@ -16,7 +16,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -42,7 +41,11 @@ import androidx.tv.material3.Text
 import com.spacegoose.banditbox.BanditBoxApplication
 import com.spacegoose.banditbox.BuildConfig
 import com.spacegoose.banditbox.DeviceSettings
+import com.spacegoose.banditbox.HomeActivity
 import com.spacegoose.banditbox.R
+import com.spacegoose.banditbox.RecentApps
+import com.spacegoose.banditbox.sync.InstallNotice
+import com.spacegoose.banditbox.sync.InstallNotices
 import com.spacegoose.banditbox.RemapActions
 import com.spacegoose.banditbox.apps.AppEntry
 import com.spacegoose.banditbox.apps.AppIndex
@@ -102,6 +105,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
@@ -120,6 +124,8 @@ class LauncherDeps(
     val visuals: AppVisuals,
     val store: LayoutStore,
     val settings: DeviceSettings,
+    /** The apps last opened per profile, for Recently used rows. */
+    val recent: RecentApps,
     /** Watch Next and preview channels other apps publish. */
     val tv: TvProviderReader,
     /** True when the TV has just booted: auto sign-in or the profile picker applies. */
@@ -341,6 +347,7 @@ fun BanditBoxApp(deps: LauncherDeps, homePresses: Int, request: ShowRequest?, fo
             val gone = profileId
             if (gone != null && profiles.size > 1) {
                 deletedIds += gone
+                deps.recent.forget(gone)
                 profileId = null
                 doc = null
                 screen = Screen.PICK_PROFILE
@@ -577,20 +584,24 @@ fun BanditBoxApp(deps: LauncherDeps, homePresses: Int, request: ShowRequest?, fo
     // The OLED screensaver starts after the profile's timeout with no button press, while the
     // launcher is in front. Opening or changing a dialog counts as a press.
     val resumed by rememberResumed()
-    var lastInput by remember { mutableLongStateOf(SystemClock.uptimeMillis()) }
+    // Button presses go into a flow, not Compose state: writing state here would redraw the
+    // whole launcher on every D-pad press. collectLatest restarts the countdown on each press.
+    val lastInput = remember { MutableStateFlow(SystemClock.uptimeMillis()) }
     var screensaverOn by remember { mutableStateOf(false) }
     val saver = theme.screensaver
-    LaunchedEffect(saver, lastInput, resumed, overlay, openFolderId, screen) {
+    LaunchedEffect(saver, resumed, overlay, openFolderId, screen, screensaverOn) {
         if (!resumed) {
             screensaverOn = false
             return@LaunchedEffect
         }
         if (!saver.type.drawnByLauncher || screensaverOn) return@LaunchedEffect
-        delay(saver.timeoutMin * 60_000L)
-        overlay = null // nothing may stay on screen behind (or above) it
-        openFolderId = null
-        moving = null
-        screensaverOn = true
+        lastInput.collectLatest {
+            delay(saver.timeoutMin * 60_000L)
+            overlay = null // nothing may stay on screen behind (or above) it
+            openFolderId = null
+            moving = null
+            screensaverOn = true
+        }
     }
 
     LaunchedEffect(homePresses) {
@@ -686,9 +697,16 @@ fun BanditBoxApp(deps: LauncherDeps, homePresses: Int, request: ShowRequest?, fo
         }
     }
 
-    // ---- Continue watching and channel rows ----
-    val homeRows = remember(currentDoc, byPackage) {
-        if (currentDoc == null) emptyList() else LayoutResolver.homeRows(currentDoc, byPackage.keys)
+    // ---- Recently used, Continue watching and channel rows ----
+    // Read when the launcher comes back to the front, so a row never reshuffles under the
+    // press that opens an app.
+    var recentApps by remember { mutableStateOf(emptyList<String>()) }
+    LaunchedEffect(foreground, profileId) {
+        if (foreground) recentApps = withContext(Dispatchers.IO) { deps.recent.list(profileId) }
+    }
+    val showHint = remember(foreground) { deps.settings.appOpens < HomeActivity.HINT_OPENS }
+    val homeRows = remember(currentDoc, byPackage, recentApps) {
+        if (currentDoc == null) emptyList() else LayoutResolver.homeRows(currentDoc, byPackage.keys, recentApps)
     }
     val contentAllowed: (String) -> Boolean = remember(currentDoc, byPackage) {
         currentDoc?.let { LayoutResolver.contentAllowed(it, byPackage.keys) } ?: { false }
@@ -719,6 +737,7 @@ fun BanditBoxApp(deps: LauncherDeps, homePresses: Int, request: ShowRequest?, fo
         }
     }
     val continueWatching = stringResource(R.string.continue_watching)
+    val recentlyUsed = stringResource(R.string.recently_used)
     val contentState = remember(tv, contentAllowed, byPackage, continueWatching) {
         ContentState(
             tv = tv,
@@ -815,7 +834,45 @@ fun BanditBoxApp(deps: LauncherDeps, homePresses: Int, request: ShowRequest?, fo
             onNetwork = { deps.launch(SystemShortcuts.network) },
             onSettings = { parentGate { overlay = Overlay.Settings } },
             onProfile = { parentGate { screen = Screen.PICK_PROFILE } },
+            onQuickSettings = { parentGate { overlay = Overlay.QuickSettings } },
+            onNotices = { overlay = Overlay.Notices },
         )
+    }
+
+    // ---- Notifications: what needs a look, in the top bar's bell ----
+    val noSync = remember { MutableStateFlow(SyncController.Status()) }
+    val syncStatus by (deps.sync?.status ?: noSync).collectAsState()
+    var homeButtonOk by remember { mutableStateOf(true) }
+    LaunchedEffect(foreground) {
+        if (foreground) homeButtonOk = withContext(Dispatchers.IO) { GuardStatus.isDefaultHome(context) || GuardStatus.isServiceEnabled(context) }
+    }
+    val installNotices = remember { InstallNotices(context) }
+    val installsVersion by InstallNotices.version.collectAsState()
+    var installs by remember { mutableStateOf(emptyList<InstallNotice>()) }
+    LaunchedEffect(installsVersion, foreground) { installs = withContext(Dispatchers.IO) { installNotices.list() } }
+    val notices = remember(syncStatus, homeButtonOk, installs, byPackage, currentDoc?.profile?.kids != null) {
+        // A kids profile has nothing to act on here, and its settings sit behind the parent PIN.
+        if (currentDoc?.profile?.kids != null) return@remember emptyList<Notice>()
+        val server = syncStatus.serverName ?: syncStatus.serverUrl ?: context.getString(R.string.sync_server_fallback)
+        buildList {
+            if (syncStatus.revoked) {
+                add(Notice("sync-revoked", context.getString(R.string.notice_sync_revoked, server)) { overlay = Overlay.Sync })
+            } else if (syncStatus.signedIn && syncStatus.offline) {
+                add(Notice("sync-offline", context.getString(R.string.notice_sync_offline, server)) { overlay = Overlay.Sync })
+            }
+            if (!homeButtonOk) {
+                add(Notice("home-button", context.getString(R.string.notice_home_button)) { overlay = null; screen = Screen.HOME_SETUP })
+            }
+            installs.forEachIndexed { i, n ->
+                val name = byPackage[n.packageName]?.label ?: n.packageName
+                val text = if (n.success) {
+                    context.getString(R.string.notice_installed, name)
+                } else {
+                    context.getString(R.string.notice_install_failed, name, n.detail)
+                }
+                add(Notice("$INSTALL_NOTICE_PREFIX$i", text, null))
+            }
+        }
     }
 
     // ---- Search ----
@@ -836,7 +893,7 @@ fun BanditBoxApp(deps: LauncherDeps, homePresses: Int, request: ShowRequest?, fo
     }
 
     fun handleKey(event: KeyEvent): Boolean {
-        lastInput = SystemClock.uptimeMillis()
+        lastInput.value = SystemClock.uptimeMillis()
         if (screensaverOn) {
             // The press that wakes the screen does nothing else.
             if (event.type == KeyEventType.KeyUp) screensaverOn = false
@@ -926,10 +983,13 @@ fun BanditBoxApp(deps: LauncherDeps, homePresses: Int, request: ShowRequest?, fo
                                     sleepMinutes?.let { stringResource(R.string.sleep_note, duration(context, it)) },
                                 ).joinToString("  ").ifEmpty { null },
                                 feed = widgetState::feed,
+                                notices = notices.size,
                             )
                         },
                         actions = tileActions,
                         rowAlign = currentDoc.home?.rowAlign ?: RowAlign.TOP,
+                        showHero = currentDoc.home?.hero ?: true,
+                        showHint = showHint,
                     )
                     Screen.ALL_APPS -> AllAppsScreen(stringResource(R.string.all_apps), allApps, deps.visuals, tileActions)
                     Screen.SEARCH -> SearchScreen(
@@ -950,6 +1010,7 @@ fun BanditBoxApp(deps: LauncherDeps, homePresses: Int, request: ShowRequest?, fo
                                 is Row.WatchNext -> continueWatching
                                 is Row.Channel -> contentState.titleFor(row)
                                 is Row.Widget -> row.feed
+                                is Row.Recent -> recentlyUsed
                             }
                         },
                         onAddChannel = ::pickChannel,
@@ -1021,6 +1082,13 @@ fun BanditBoxApp(deps: LauncherDeps, homePresses: Int, request: ShowRequest?, fo
                         backup = backupActions,
                         theme = themeActions,
                         kids = kidsActions,
+                        startScreensaver = if (saver.type.drawnByLauncher) {
+                            { screensaverOn = true }
+                        } else {
+                            null
+                        },
+                        notices = notices,
+                        clearInstallNotices = { scope.launch(Dispatchers.IO) { installNotices.clear() } },
                     ),
                 )
             }
@@ -1053,12 +1121,16 @@ private fun RowEditor(
     val untitled = stringResource(R.string.row_untitled)
     val deleteLabel = stringResource(R.string.delete)
     val continueWatching = stringResource(R.string.continue_watching)
+    val recentlyUsed = stringResource(R.string.recently_used)
     RowEditorScreen(
         rows = doc.rows,
         rowAlign = doc.home?.rowAlign ?: RowAlign.TOP,
+        showHero = doc.home?.hero ?: true,
         rowLabel = rowLabel,
         actions = RowEditorActions(
             onRowAlign = { align -> edit { LayoutEdits.setRowAlign(it, align) } },
+            onHero = { show -> edit { LayoutEdits.setHero(it, show) } },
+            onAddRecent = { edit { LayoutEdits.addRecentRow(it, recentlyUsed).first } },
             onAddRow = { show(Overlay.TextInput(nameTitle, "") { name -> edit { LayoutEdits.addRow(it, name).first } }) },
             onAddWatchNext = { edit { LayoutEdits.addWatchNextRow(it, continueWatching).first } },
             onAddChannel = onAddChannel,

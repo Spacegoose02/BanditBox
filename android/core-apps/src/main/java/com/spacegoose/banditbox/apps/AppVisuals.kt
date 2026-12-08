@@ -63,7 +63,7 @@ class AppVisuals(context: Context, maxBytes: Int = defaultCacheBytes()) {
         preferBanner: Boolean = true,
         style: IconStyle = IconStyle.System,
     ): TileImage? {
-        val key = "${entry.packageName}/${entry.activityName}@${widthPx}x$heightPx/$iconPx/$preferBanner/${style.key}"
+        val key = keyOf(entry, widthPx, heightPx, iconPx, preferBanner, style)
         cache.get(key)?.let { return it }
 
         val activity = try {
@@ -82,6 +82,22 @@ class AppVisuals(context: Context, maxBytes: Int = defaultCacheBytes()) {
         cache.put(key, image)
         return image
     }
+
+    /**
+     * The image [tile] would return, but only if it is already in memory. Cheap and safe on the
+     * main thread, so a tile that comes back on screen draws its art in its first frame.
+     */
+    fun cached(
+        entry: AppEntry,
+        widthPx: Int,
+        heightPx: Int,
+        iconPx: Int,
+        preferBanner: Boolean = true,
+        style: IconStyle = IconStyle.System,
+    ): TileImage? = cache.get(keyOf(entry, widthPx, heightPx, iconPx, preferBanner, style))
+
+    private fun keyOf(entry: AppEntry, widthPx: Int, heightPx: Int, iconPx: Int, preferBanner: Boolean, style: IconStyle) =
+        "${entry.packageName}/${entry.activityName}@${widthPx}x$heightPx/$iconPx/$preferBanner/${style.key}"
 
     private fun icon(component: ComponentName, own: () -> Drawable, px: Int, style: IconStyle): Bitmap = when (style) {
         IconStyle.System -> own().toBitmap(px, px, Bitmap.Config.ARGB_8888)

@@ -40,6 +40,8 @@ sealed interface Overlay {
     /** Ask for a new PIN twice; [onDone] gets the PIN's hash. [title] replaces "New 4-digit PIN". */
     class NewPin(val title: String? = null, val onDone: (String) -> Unit) : Overlay
     data object Settings : Overlay
+    data object QuickSettings : Overlay
+    data object Notices : Overlay
     data object ProfileSettings : Overlay
     data object Inputs : Overlay
     data object HiddenApps : Overlay
@@ -118,6 +120,11 @@ class OverlayContext(
     val backup: BackupActions,
     val theme: ThemeActions,
     val kids: KidsActions,
+    /** Starts the screensaver now; null when the profile's screensaver isn't one the launcher draws. */
+    val startScreensaver: (() -> Unit)? = null,
+    /** What the top bar's bell lists. */
+    val notices: List<Notice> = emptyList(),
+    val clearInstallNotices: () -> Unit = {},
 ) {
     val isKids: Boolean get() = doc.profile.kids != null
 }
@@ -163,6 +170,8 @@ fun OverlayHost(overlay: Overlay, ctx: OverlayContext) {
         )
         is Overlay.NewPin -> NewPinDialog(title = overlay.title, onDone = { hash -> close(); overlay.onDone(hash) }, onDismiss = close)
         Overlay.Settings -> SettingsDialog(ctx)
+        Overlay.QuickSettings -> QuickSettingsDialog(ctx)
+        Overlay.Notices -> NoticesDialog(ctx)
         Overlay.ProfileSettings -> ProfileSettingsDialog(ctx)
         Overlay.Inputs -> ChoiceDialog(
             title = stringResource(R.string.inputs),

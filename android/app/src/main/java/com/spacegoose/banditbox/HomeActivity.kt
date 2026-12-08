@@ -30,6 +30,8 @@ import com.spacegoose.banditbox.ui.theme.BanditBoxTheme
  */
 class HomeActivity : ComponentActivity() {
     private val visuals by lazy { AppVisuals(this) }
+    private val settings by lazy { DeviceSettings(this) }
+    private val recent by lazy { RecentApps(this) }
     private var homePresses by mutableIntStateOf(0)
     private var request by mutableStateOf<ShowRequest?>(null)
     private var kidsMode by mutableStateOf(false)
@@ -42,7 +44,6 @@ class HomeActivity : ComponentActivity() {
         // Screens inside the launcher (All apps) register their own Back handlers on top of this.
         onBackPressedDispatcher.addCallback(this) {}
 
-        val settings = DeviceSettings(this)
         // Only the first creation can be a boot; a recreated activity (savedInstanceState) never is.
         val freshBoot = savedInstanceState == null && settings.consumeFreshBoot()
         if (freshBoot) settings.launchOnBoot?.let { pkg -> launchOnBoot(pkg) }
@@ -55,6 +56,7 @@ class HomeActivity : ComponentActivity() {
             storeLock = app.layoutsLock,
             sync = app.sync,
             settings = settings,
+            recent = recent,
             tv = TvProviderReader(this),
             freshBoot = freshBoot,
             launch = ::launchFirst,
@@ -107,6 +109,10 @@ class HomeActivity : ComponentActivity() {
     }
 
     private fun handle(app: AppEntry, action: AppMenuAction) {
+        if (action == AppMenuAction.OPEN) {
+            recent.opened(settings.currentProfileId, app.packageName)
+            settings.appOpens = (settings.appOpens + 1).coerceAtMost(HINT_OPENS)
+        }
         launchFirst(listOf(AppActions.intentFor(action, app, packageManager)))
     }
 
@@ -122,6 +128,11 @@ class HomeActivity : ComponentActivity() {
             }
         }
         Toast.makeText(this, R.string.cannot_open, Toast.LENGTH_SHORT).show()
+    }
+
+    companion object {
+        /** After this many app opens the featured area stops showing "Press OK to open". */
+        const val HINT_OPENS = 10
     }
 
     override fun onTrimMemory(level: Int) {
