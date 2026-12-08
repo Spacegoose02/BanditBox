@@ -102,6 +102,12 @@ class LayoutDocumentTest {
         assertEquals(TileSize.SMALL, youtube.size)
         assertNull((doc.rows[4] as Row.Channel).channel)
 
+        val recent = doc.rows[6] as Row.Recent
+        assertEquals("Recently used", recent.title)
+        assertEquals(Tile(size = TileSize.SMALL, style = TileStyle.ICON), recent.tile)
+        assertEquals(8, recent.limit)
+        assertEquals(false, doc.home?.hero)
+
         assertEquals(doc, LayoutJson.decode(LayoutJson.encode(doc)))
         assertTrue(LayoutJson.encode(doc).contains("\"package\":\"org.jellyfin.androidtv\""))
     }

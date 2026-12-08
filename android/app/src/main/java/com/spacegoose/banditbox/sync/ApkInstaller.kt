@@ -20,6 +20,7 @@ class ApkInstaller(context: Context) {
     private val app = context.applicationContext
     private val dir = File(app.cacheDir, "apks")
     private val prefs = app.getSharedPreferences("installs", Context.MODE_PRIVATE)
+    private val notices = InstallNotices(app)
 
     /** Works through the server's list. Blocking: call off the main thread. */
     fun run(api: HttpSyncApi) {
@@ -109,11 +110,13 @@ class ApkInstaller(context: Context) {
             val pi = PendingIntent.getBroadcast(app, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
             session.commit(pi.intentSender)
         }
+        notices.started(apk.sha256, apk.packageName)
         Log.i(TAG, "Installing ${apk.packageName} ${apk.versionName}")
     }
 
     /** Called with the result of an install this class started. */
-    fun finished(sha256: String, success: Boolean) {
+    fun finished(sha256: String, success: Boolean, detail: String = "") {
+        notices.finished(sha256, success, detail)
         if (success) prefs.edit().remove(sha256).apply()
         File(dir, "$sha256.apk").delete()
     }

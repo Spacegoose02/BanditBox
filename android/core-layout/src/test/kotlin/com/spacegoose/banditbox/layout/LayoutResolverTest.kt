@@ -75,4 +75,20 @@ class LayoutResolverTest {
         val kidsAllowed = LayoutResolver.contentAllowed(kids, installed)
         assertEquals(listOf(false, true), listOf("a.plex", "a.youtube").map(kidsAllowed))
     }
+
+    @Test
+    fun recentRowFiltersAndLimits() {
+        val withRecent = doc.copy(rows = doc.rows + Row.Recent(id = "recent", limit = 2))
+        val recent = listOf("a.gone", "a.hidden", "a.youtube", "a.youtube", "a.plex", "a.espn")
+        val row = LayoutResolver.homeRows(withRecent, installed, recent).last() as HomeRow.Apps
+        // Gone and hidden apps drop out, duplicates collapse, and the limit applies after that.
+        assertEquals(listOf(ResolvedItem.App("a.youtube"), ResolvedItem.App("a.plex")), row.row.items)
+        assertEquals(false, row.row.editable)
+        // Nothing opened yet: the row is skipped.
+        assertTrue(LayoutResolver.homeRows(withRecent, installed).none { it.id == "recent" })
+        // A kids profile shows only approved apps.
+        val kids = withRecent.copy(profile = Profile("K", kids = Kids(approvedApps = listOf("a.espn"))))
+        val kidsRow = LayoutResolver.homeRows(kids, installed, recent).last() as HomeRow.Apps
+        assertEquals(listOf(ResolvedItem.App("a.espn")), kidsRow.row.items)
+    }
 }

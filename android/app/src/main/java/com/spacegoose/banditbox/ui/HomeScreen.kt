@@ -7,22 +7,24 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
@@ -126,14 +128,24 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     /** Where the rows sit when they all fit under the featured area. */
     rowAlign: RowAlign = RowAlign.TOP,
+    /** False hides the featured area, so more rows fit on screen. */
+    showHero: Boolean = true,
+    /** Show "Press OK to open" under an app's name in the featured area. */
+    showHint: Boolean = true,
 ) {
     val drawn = remember(rows, content.tv, content.allowed, widgets) { drawnRows(rows, content, widgets) }
     // Start with the first tile focused, so the first D-pad press moves instead of only highlighting.
     val firstTile = remember { FocusRequester() }
     val firstAppsRow = drawn.indexOfFirst { it is Drawn.Apps && it.row.firstShown(apps) >= 0 }
     LaunchedEffect(firstAppsRow >= 0) { if (firstAppsRow >= 0) focusWhenReady(firstTile) }
-    var hero by remember { mutableStateOf<HeroItem?>(null) }
-    val showHero: (HeroItem) -> Unit = { hero = it }
+    // Held in a state object that only the featured area reads, so moving focus redraws the
+    // featured area and the two tiles involved, not the whole home screen.
+    val hero = remember { mutableStateOf<HeroItem?>(null) }
+    val onHero: (HeroItem) -> Unit = remember(hero) { { hero.value = it } }
+    val density = LocalDensity.current
+    // Room kept above the focused row when it scrolls up: its title, and the focused tile's
+    // grow and glow, which would otherwise be cut off at the top edge.
+    val pinSpec = remember(density) { PinFocusedRowNearTop(with(density) { ROW_LEAD.toPx() }) }
 
     // Rows keep their own sideways scrolling; only the column of rows pins the focused row
     // near the top, so moving down feels like paging through shelves.
@@ -146,10 +158,12 @@ fun HomeScreen(
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(start = SCREEN_GUTTER, end = SCREEN_GUTTER, top = 48.dp),
             )
+        } else if (showHero) {
+            HeroSlot(hero, showHint, Modifier.padding(top = 8.dp))
         } else {
-            HeroBanner(hero, Modifier.padding(top = 8.dp))
+            Spacer(Modifier.height(16.dp))
         }
-        CompositionLocalProvider(LocalBringIntoViewSpec provides PinFocusedRowNearTop) {
+        CompositionLocalProvider(LocalBringIntoViewSpec provides pinSpec) {
             // The column takes all the space under the featured area, so rows that fit can sit at
             // its top, middle or bottom. Rows that don't fit scroll from the top as before.
             LazyColumn(
@@ -160,8 +174,8 @@ fun HomeScreen(
                 itemsIndexed(drawn, key = { _, row -> row.key }) { index, row ->
                     CompositionLocalProvider(LocalBringIntoViewSpec provides rowScrolling) {
                         when (row) {
-                            is Drawn.Apps -> AppsRow(row.row, apps, visuals, actions, if (index == firstAppsRow) firstTile else null, showHero)
-                            is Drawn.Cards -> ContentRowView(content.titleFor(row.row), row.row.size, row.programs, content.onOpen, showHero)
+                            is Drawn.Apps -> AppsRow(row.row, apps, visuals, actions, if (index == firstAppsRow) firstTile else null, onHero)
+                            is Drawn.Cards -> ContentRowView(content.titleFor(row.row), row.row.size, row.programs, content.onOpen, onHero)
                             is Drawn.AskPermission -> ContentPermissionRow(content.titleFor(row.row), content.onAllow)
                             is Drawn.Widget -> WidgetRowView(row.title, row.feed, widgets)
                         }
@@ -187,13 +201,23 @@ private fun RowAlign.bottomPadding() = when (this) {
     RowAlign.CENTER, RowAlign.BOTTOM -> 36.dp
 }
 
+/** Reads the featured item in its own scope, so only this part redraws as focus moves. */
+@Composable
+private fun HeroSlot(hero: State<HeroItem?>, showHint: Boolean, modifier: Modifier) {
+    HeroBanner(hero.value, showHint, modifier)
+}
+
+/** Room above a focused tile: the row's title plus the focused tile's grow and glow. */
+private val ROW_LEAD = 52.dp
+
 /**
- * Scrolls the column so the focused row's top lines up with the column's top, under the
- * featured area. The list's own end stops it at the last rows.
+ * Scrolls the column so the focused row sits just under the featured area, [leadPx] below
+ * the column's top so its title and the focused tile's glow stay in view. The list's own
+ * ends stop it at the first and last rows.
  */
 @OptIn(ExperimentalFoundationApi::class)
-private val PinFocusedRowNearTop = object : BringIntoViewSpec {
-    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = offset
+private class PinFocusedRowNearTop(private val leadPx: Float) : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = offset - leadPx
 }
 
 @Composable
@@ -223,7 +247,8 @@ private fun AppsRow(
                             visuals = visuals,
                             spec = row.tile,
                             onClick = { actions.onOpen(app) },
-                            onLongClick = { actions.onAppMenu(app, Place.InRow(row.id)) },
+                            // Recently used fills itself, so its menu is the All apps one (no move or remove).
+                            onLongClick = { actions.onAppMenu(app, if (row.editable) Place.InRow(row.id) else Place.AllApps) },
                             modifier = focus,
                             onFocused = { art, isBanner ->
                                 showHero(HeroItem("app:" + app.packageName, app.label, row.title, image = art, imageIsBanner = isBanner))

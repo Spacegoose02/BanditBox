@@ -11,12 +11,13 @@ export interface Tile {
 
 export interface Row {
 	id: string;
-	type: 'apps' | 'widget' | 'watchnext' | 'channel' | string;
+	type: 'apps' | 'widget' | 'watchnext' | 'channel' | 'recent' | string;
 	title?: string | null;
 	/** apps rows */
 	items?: string[];
+	/** apps and recent rows */
 	tile?: Tile;
-	/** watchnext and channel rows */
+	/** watchnext, channel and recent rows */
 	size?: 'small' | 'medium' | 'large';
 	limit?: number;
 	/** channel rows */
@@ -39,7 +40,7 @@ export type LayoutDoc = Layout & {
 	hiddenApps?: string[];
 	topBar?: string[];
 	/** How the home screen arranges its rows. */
-	home?: { rowAlign?: RowAlign; [key: string]: unknown };
+	home?: { rowAlign?: RowAlign; hero?: boolean; [key: string]: unknown };
 };
 
 /** Where the rows sit on the TV when they all fit on screen. */
@@ -75,7 +76,8 @@ export const rowKinds: Record<string, string> = {
 	apps: 'Apps',
 	watchnext: 'Continue watching',
 	channel: 'App channel',
-	widget: 'Widget'
+	widget: 'Widget',
+	recent: 'Recently used'
 };
 
 /** Removes a folder and every place it appears in a row. */

@@ -24,6 +24,18 @@ object SystemShortcuts {
         Intent(Settings.ACTION_SETTINGS),
     )
 
+    /** Picture and display: resolution, HDR and, on TVs that have them, picture modes. */
+    val display = listOf(
+        Intent(Settings.ACTION_DISPLAY_SETTINGS),
+        Intent(Settings.ACTION_SETTINGS),
+    )
+
+    /** Sound: output device, surround and volume options. */
+    val sound = listOf(
+        Intent(Settings.ACTION_SOUND_SETTINGS),
+        Intent(Settings.ACTION_SETTINGS),
+    )
+
     /** "Install unknown apps", where sideloading apps is allowed per installer. */
     val installUnknownApps = listOf(
         Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES),

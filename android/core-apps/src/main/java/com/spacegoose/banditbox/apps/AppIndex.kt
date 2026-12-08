@@ -6,11 +6,18 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import androidx.core.content.ContextCompat
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
@@ -27,12 +34,63 @@ class AppIndex(context: Context) {
         selfPackage = appContext.packageName,
     )
 
-    /** The current list, then a fresh one after every install, update or uninstall. */
-    fun apps(): Flow<List<AppEntry>> = packageChanges()
-        .onStart { emit(Unit) }
-        .conflate()
-        .map { load() }
-        .flowOn(Dispatchers.IO)
+    private val cacheFile = File(appContext.filesDir, "apps.cache")
+
+    /**
+     * The list saved last time first, so the home screen can draw at once after a restart,
+     * then a fresh one from PackageManager, then another after every install, update or
+     * uninstall. A fresh list equal to the one before is not sent again.
+     */
+    fun apps(): Flow<List<AppEntry>> = flow {
+        readCache()?.let { emit(it) }
+        emitAll(
+            packageChanges()
+                .onStart { emit(Unit) }
+                .conflate()
+                .map { load().also(::writeCache) },
+        )
+    }.distinctUntilChanged().flowOn(Dispatchers.IO)
+
+    private fun readCache(): List<AppEntry>? = try {
+        if (!cacheFile.isFile) {
+            null
+        } else {
+            DataInputStream(cacheFile.inputStream().buffered()).use { input ->
+                if (input.readInt() != CACHE_VERSION) return null
+                List(input.readInt()) {
+                    AppEntry(
+                        packageName = input.readUTF(),
+                        activityName = input.readUTF(),
+                        label = input.readUTF(),
+                        isLeanback = input.readBoolean(),
+                        isSystem = input.readBoolean(),
+                    )
+                }
+            }
+        }
+    } catch (_: IOException) {
+        null
+    }
+
+    private fun writeCache(apps: List<AppEntry>) {
+        try {
+            val temp = File(cacheFile.path + ".tmp")
+            DataOutputStream(temp.outputStream().buffered()).use { out ->
+                out.writeInt(CACHE_VERSION)
+                out.writeInt(apps.size)
+                for (app in apps) {
+                    out.writeUTF(app.packageName)
+                    out.writeUTF(app.activityName)
+                    out.writeUTF(app.label)
+                    out.writeBoolean(app.isLeanback)
+                    out.writeBoolean(app.isSystem)
+                }
+            }
+            temp.renameTo(cacheFile)
+        } catch (_: IOException) {
+            // Only a head start for the next launch; the fresh list is already on screen.
+        }
+    }
 
     private fun query(category: String): List<AppEntry> {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(category)
@@ -67,5 +125,9 @@ class AppIndex(context: Context) {
         // Package broadcasts come from the system, which still reaches a not-exported receiver.
         ContextCompat.registerReceiver(appContext, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         awaitClose { appContext.unregisterReceiver(receiver) }
+    }
+
+    private companion object {
+        const val CACHE_VERSION = 1
     }
 }

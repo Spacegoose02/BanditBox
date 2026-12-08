@@ -56,6 +56,8 @@ class TopBarActions(
     val onNetwork: () -> Unit,
     val onSettings: () -> Unit,
     val onProfile: () -> Unit,
+    val onQuickSettings: () -> Unit = {},
+    val onNotices: () -> Unit = {},
 )
 
 /**
@@ -75,6 +77,8 @@ fun TopBar(
     note: String? = null,
     /** Looks up a widget feed named in [items], as the open profile may see it. */
     feed: (String) -> WidgetFeed? = { null },
+    /** How many notifications are waiting; the bell shows only when there are some. */
+    notices: Int = 0,
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -94,13 +98,18 @@ fun TopBar(
             )
         }
         Spacer(Modifier.weight(1f))
+        if (notices > 0) NoticesButton(notices, actions.onNotices)
         TopBarButton(BanditIcons.Search, stringResource(R.string.search), actions.onSearch)
         TopBarButton(BanditIcons.Apps, stringResource(R.string.all_apps), actions.onAllApps)
         for (item in items) {
             when (item) {
                 "inputs" -> if (hasInputs && !kidsMode) TopBarButton(BanditIcons.Input, stringResource(R.string.inputs), actions.onInputs)
                 "network" -> if (!kidsMode) NetworkButton(onClick = actions.onNetwork)
-                "settings" -> TopBarButton(BanditIcons.Settings, stringResource(R.string.settings), actions.onSettings)
+                "settings" -> {
+                    // Quick settings sits next to the full settings: picture, sound, sleep timer.
+                    if (!kidsMode) TopBarButton(BanditIcons.Tune, stringResource(R.string.quick_settings), actions.onQuickSettings)
+                    TopBarButton(BanditIcons.Settings, stringResource(R.string.settings), actions.onSettings)
+                }
             }
         }
         // The profile sits last, as an avatar with its name, like the stock TV home screens.
@@ -132,6 +141,28 @@ private fun TopBarButton(icon: ImageVector, label: String, onClick: () -> Unit) 
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                 maxLines = 1,
                 modifier = Modifier.padding(start = 8.dp, end = 4.dp),
+            )
+        }
+    }
+}
+
+/** The bell, with how many notifications wait, in the accent color so it catches the eye. */
+@Composable
+private fun NoticesButton(count: Int, onClick: () -> Unit) {
+    Box {
+        TopBarButton(BanditIcons.Bell, stringResource(R.string.notices), onClick)
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .size(18.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = if (count > 9) "9+" else count.toString(),
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onPrimary,
             )
         }
     }

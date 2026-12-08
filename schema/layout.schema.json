@@ -134,7 +134,7 @@
       "required": ["id", "type"],
       "properties": {
         "id": { "$ref": "#/$defs/id" },
-        "type": { "type": "string", "enum": ["apps", "widget", "watchnext", "channel"] },
+        "type": { "type": "string", "enum": ["apps", "widget", "watchnext", "channel", "recent"] },
         "title": { "type": ["string", "null"], "maxLength": 60 }
       },
       "oneOf": [
@@ -197,6 +197,16 @@
             "size": { "$ref": "#/$defs/contentSize" }
           },
           "additionalProperties": false
+        },
+        {
+          "description": "Recently used: the apps opened most recently on this TV with this profile, newest first. Filled in on the TV and never synced; hidden apps and, on a kids profile, apps that aren't approved are left out.",
+          "properties": {
+            "id": true, "title": true,
+            "type": { "const": "recent" },
+            "tile": { "$ref": "#/$defs/tile" },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 20, "default": 10, "description": "The most apps the row shows." }
+          },
+          "additionalProperties": false
         }
       ]
     },
@@ -221,6 +231,11 @@
           "enum": ["top", "center", "bottom"],
           "default": "top",
           "description": "Where the rows sit when they fit on screen: right under the featured banner (top), in the middle of the space left, or down at the bottom edge. When there are more rows than fit, they scroll as usual."
+        },
+        "hero": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the featured banner (the focused item's name and art) above the rows. False gives the rows the whole screen under the top bar."
         }
       }
     },

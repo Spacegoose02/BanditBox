@@ -38,8 +38,8 @@
 		d.folders ??= [];
 		d.hiddenApps ??= [];
 		for (const r of d.rows) {
-			if (r.type === 'apps') {
-				r.items ??= [];
+			if (r.type === 'apps' || r.type === 'recent') {
+				if (r.type === 'apps') r.items ??= [];
 				r.tile ??= {};
 				// Defaults are left out, so the pickers' "default" choice matches them.
 				if (r.tile.size === 'medium') delete r.tile.size;
@@ -108,7 +108,7 @@
 		}
 	}
 
-	function addRow(type: 'apps' | 'watchnext' | 'widget') {
+	function addRow(type: 'apps' | 'watchnext' | 'widget' | 'recent') {
 		if (!doc) return;
 		const rid = newId(
 			'r',
@@ -116,6 +116,7 @@
 		);
 		let row: Row;
 		if (type === 'apps') row = { id: rid, type, title: 'New row', items: [], tile: {} };
+		else if (type === 'recent') row = { id: rid, type, title: 'Recently used', tile: {} };
 		else if (type === 'widget') {
 			const f = rowFeeds[0];
 			row = { id: rid, type, title: f?.name ?? 'Widget', feed: f?.id ?? '' };
@@ -252,6 +253,17 @@
 		<p class="muted small">
 			Where the rows sit when they all fit. More rows than fit scroll as usual.
 		</p>
+		<label class="check"
+			><input
+				type="checkbox"
+				checked={doc.home?.hero ?? true}
+				onchange={(e) => {
+					if (doc) doc.home = { ...doc.home, hero: e.currentTarget.checked };
+				}}
+			/>
+			<span>Show the featured banner above the rows</span></label
+		>
+		<p class="muted small">Turn it off to fit more rows on screen.</p>
 	</section>
 	{#each doc.rows as row, i (row.id)}
 		<section class="panel">
@@ -279,7 +291,7 @@
 					placeholder="No title"
 				/></label
 			>
-			{#if row.type === 'apps' && row.items && row.tile}
+			{#if (row.type === 'apps' || row.type === 'recent') && row.tile}
 				<div class="grid">
 					<label
 						><span>Tile size</span>
@@ -305,12 +317,31 @@
 						</select></label
 					>
 				</div>
-				<AppList
-					bind:items={row.items}
-					{apps}
-					folders={doc.folders}
-					empty="No apps in this row yet."
-				/>
+				{#if row.type === 'recent'}
+					<label
+						><span>Most apps</span>
+						<input
+							type="number"
+							min="1"
+							max="20"
+							value={row.limit ?? 10}
+							oninput={(e) => {
+								const n = Math.round(Number(e.currentTarget.value));
+								if (n >= 1 && n <= 20) row.limit = n;
+							}}
+						/></label
+					>
+					<p class="muted small">
+						Each TV fills this row with the apps last opened on it with this profile.
+					</p>
+				{:else if row.items}
+					<AppList
+						bind:items={row.items}
+						{apps}
+						folders={doc.folders}
+						empty="No apps in this row yet."
+					/>
+				{/if}
 			{:else if row.type === 'widget'}
 				<label
 					><span>Feed</span>
@@ -359,6 +390,9 @@
 	<div class="row adds">
 		<button onclick={() => addRow('apps')}>Add an apps row</button>
 		<button onclick={() => addRow('watchnext')}>Add a Continue watching row</button>
+		{#if !doc.rows.some((r) => r.type === 'recent')}
+			<button onclick={() => addRow('recent')}>Add a Recently used row</button>
+		{/if}
 		<button
 			onclick={() => addRow('widget')}
 			disabled={rowFeeds.length === 0}
