@@ -2,7 +2,11 @@
 
 The ultimate Android TV launcher: fast, ad-free, and fully customizable, with a self-hosted Docker server (Unraid-ready) as the master sync.
 
-See [docs/roadmap.md](docs/roadmap.md) and [docs/handoff.md](docs/handoff.md). The server API is in [docs/api.md](docs/api.md).
+**New here? Start with the [user guide](docs/user-guide.md)**: installing the launcher, the home screen, themes, profiles and kids mode, and setting up the server and web UI, with screenshots.
+
+[![The BanditBox home screen](docs/images/tv-home.jpg)](docs/user-guide.md)
+
+For developers: [docs/roadmap.md](docs/roadmap.md), [docs/handoff.md](docs/handoff.md), and the server API in [docs/api.md](docs/api.md).
 
 ## Repo layout
 
@@ -13,7 +17,7 @@ See [docs/roadmap.md](docs/roadmap.md) and [docs/handoff.md](docs/handoff.md). T
 | `schema/` | JSON Schemas shared by both sides, the source of truth for the layout format |
 | `web/` | SvelteKit web UI, embedded in the server (Phase 2) |
 | `deploy/` | Dockerfile, compose file, Unraid template |
-| `docs/` | Roadmap, handoff, decision records |
+| `docs/` | User guide, roadmap, handoff, decision records |
 | `tools/` | Scripts, such as the RAM budget check |
 
 ## Building

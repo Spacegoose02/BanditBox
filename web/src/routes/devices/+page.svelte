@@ -130,7 +130,7 @@
 <section class="panel">
 	<h2>Pair a TV</h2>
 	<p class="muted">
-		On the TV, open BanditBox <b>Settings → Sign in to sync</b>. It shows a 6-digit code, which
+		On the TV, open BanditBox <b>Settings → Sync with a server</b>. It shows a 6-digit code, which
 		appears below. You can also scan the TV's QR code with your phone.
 	</p>
 	{#if pending.length}
