@@ -7,7 +7,10 @@ import com.spacegoose.banditbox.BuildConfig
 import com.spacegoose.banditbox.apps.AppIndex
 import com.spacegoose.banditbox.layout.Backup
 import com.spacegoose.banditbox.layout.LayoutStore
+import com.spacegoose.banditbox.layout.ThemeResolver
+import com.spacegoose.banditbox.layout.WallpaperRef
 import com.spacegoose.banditbox.system.BackupFiles
+import com.spacegoose.banditbox.system.WallpaperFiles
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -152,10 +155,14 @@ class SyncController(context: Context, val store: LayoutStore, val storeLock: Mu
         val last = clock.last()
         val saved = start.hlc
         if (saved == null || last > saved) states.save(start.copy(hlc = last))
+        // Pictures go first, so they are there by the time other TVs hear of the change that uses them.
+        if (start.initialized && !start.revoked) sendPictures()
         when (val r = engine.sync()) {
             is SyncEngine.Result.Synced -> {
                 _status.update { statusOf(states.load()).copy(lastSynced = Instant.now()) }
                 if (r.changed.isNotEmpty() || r.rejected.isNotEmpty() || r.renamed.isNotEmpty()) _results.emit(r)
+                sendPictures() // the first sync has only just sent the layouts
+                scope.launch { fetchPictures() }
                 reportApps()
                 scope.launch { installLock.withLock { installs.run(api()) } }
                 fetchWidgets()
@@ -172,6 +179,66 @@ class SyncController(context: Context, val store: LayoutStore, val storeLock: Mu
             }
             SyncEngine.Result.NotSignedIn -> {
                 _status.value = Status()
+            }
+        }
+    }
+
+    // --- Wallpaper pictures ---------------------------------------------------------------------
+
+    private val wallpapers = WallpaperFiles(app)
+    private val pictureLock = Mutex()
+
+    /** Pictures the server has, or won't take; each is checked once while the app runs. */
+    private val picturesDone = mutableSetOf<String>()
+
+    private val _picturesVersion = MutableStateFlow(0)
+
+    /** Goes up when a wallpaper picture from another TV arrives. */
+    val picturesVersion: StateFlow<Int> = _picturesVersion.asStateFlow()
+
+    /** The pictures this TV's profiles use as wallpaper. */
+    private suspend fun picturesInUse(): Set<String> = storeLock.withLock {
+        store.profileIds().mapNotNull { id ->
+            (ThemeResolver.wallpaperOf(store.load(id)?.theme) as? WallpaperRef.Media)?.sha256
+        }.toSet()
+    }
+
+    /** Uploads the wallpaper pictures the server doesn't have yet. */
+    private suspend fun sendPictures() = pictureLock.withLock {
+        try {
+            for (sha in picturesInUse() - picturesDone) {
+                val file = wallpapers.file(sha) ?: continue
+                try {
+                    if (!api().hasMedia(sha)) api().uploadMedia(sha, file)
+                } catch (e: ServerException) {
+                    // An older server answers 405: it doesn't take pictures.
+                    Log.i("BanditBox", "Server didn't take a wallpaper: ${e.message}")
+                    if (e.status >= 500) continue // may work next time
+                }
+                picturesDone += sha
+            }
+        } catch (e: IOException) {
+            Log.i("BanditBox", "Couldn't send a wallpaper: ${e.message}")
+        } catch (_: RevokedException) {
+            // The sync itself finds out and shows "not synced".
+        }
+    }
+
+    /** Downloads the wallpaper pictures other TVs added. */
+    private suspend fun fetchPictures() = pictureLock.withLock {
+        val s = states.load()
+        if (!s.signedIn) return@withLock
+        for (sha in picturesInUse()) {
+            if (wallpapers.exists(sha)) continue
+            try {
+                wallpapers.addSynced(sha) { api(s).downloadMedia(sha, it) }
+                _picturesVersion.update { it + 1 }
+            } catch (e: IOException) {
+                Log.i("BanditBox", "Couldn't fetch a wallpaper: ${e.message}")
+            } catch (e: ServerException) {
+                Log.i("BanditBox", "Server doesn't have a wallpaper: ${e.message}")
+            } catch (_: RevokedException) {
+                return@withLock
             }
         }
     }
@@ -357,6 +424,7 @@ class SyncController(context: Context, val store: LayoutStore, val storeLock: Mu
         closeStream()
         mediaToken = null
         if (!vault.set(token)) return@withLock false
+        pictureLock.withLock { picturesDone.clear() } // maybe another server
         queue.clear()
         states.save(SyncState(serverUrl = url, deviceId = deviceId, serverName = name, hlc = clock.last()))
         _status.value = statusOf(states.load())

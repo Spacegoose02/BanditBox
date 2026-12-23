@@ -4,8 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -232,30 +230,4 @@ func (s *server) deviceWidgets(w http.ResponseWriter, r *http.Request, _ store.D
 func (s *server) adminWidgets(w http.ResponseWriter, r *http.Request, _ store.Admin) {
 	v, feeds := s.Widgets.Feeds()
 	writeJSON(w, http.StatusOK, widgetsResponse{Version: v, Feeds: feeds})
-}
-
-var shaHex = regexp.MustCompile(`^[0-9a-f]{64}$`)
-
-// deviceMedia serves a picture stored on the server: GET /api/v1/media/{sha256}.
-func (s *server) deviceMedia(w http.ResponseWriter, r *http.Request, _ store.Device) {
-	sha := r.PathValue("sha")
-	if !shaHex.MatchString(sha) || s.MediaDir == "" {
-		writeError(w, http.StatusNotFound, "no such picture")
-		return
-	}
-	f, err := os.Open(filepath.Join(s.MediaDir, sha))
-	if err != nil {
-		writeError(w, http.StatusNotFound, "no such picture")
-		return
-	}
-	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
-		s.internal(w, r, err)
-		return
-	}
-	// Named by its content, so it never changes.
-	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	http.ServeContent(w, r, "", info.ModTime(), f)
 }

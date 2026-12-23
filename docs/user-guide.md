@@ -91,7 +91,7 @@ On Google TV some apps send Continue watching only to Google's own home screen, 
 ![The retro theme with a vector wallpaper](images/tv-theme-retro.jpg)
 
 - **Theme:** 14 presets in 7 styles: nuclear, laser, dark, kids dark, neon, cinematic and futuristic.
-- **Wallpaper:** the theme's own, a built-in pack (space, nature, ocean, future, sports, kids, cinema), or your own picture from a file or an https link. **Darken** dims it so tiles stay readable.
+- **Wallpaper:** the theme's own, a built-in pack (space, nature, ocean, future, sports, kids, cinema), or your own picture from a file or an https link. **Darken** dims it so tiles stay readable. With a server, your own pictures reach the other TVs that use the profile.
 - **Accent color:** the theme's own, a fixed color, or **Match the wallpaper**.
 - **Icons:** each app's own, **BanditBox uniform** (every icon on the same plate), **BanditBox mono** (tinted with the accent), or an ADW or Nova icon pack app you installed from the Play Store.
 - **Screensaver:** Android's own, an OLED-safe one (drifting clock, star field, or plain black, none of which can burn in), or **Photos** from Immich or Plex through the server (ambient mode). Choose how many minutes without a button press start it.
@@ -100,7 +100,7 @@ The built-in wallpapers are drawn as vector art, so they cost almost no memory.
 
 ### Profiles
 
-Each profile has its own rows, folders, hidden apps, theme and button shortcuts. The profile button at the end of the top bar opens **Who's watching?**, where you pick a profile or **Add profile**.
+Each profile has its own rows, folders, hidden apps, theme and button shortcuts. The profile button at the end of the top bar opens **Who's watching?**, where you pick a profile or **Add profile**. If there is a kids profile and nobody has picked a profile since the TV started, **Add profile** asks for the parent PIN first.
 
 **Settings → Profile: \<name\>** has the rest: **Switch profile**, **Rename profile**, **Set PIN** (a 4-digit PIN to open the profile), **Sign in at boot**, **Add profile**, **Add kids profile** and **Delete profile**. With more than one profile and none set to sign in at boot, the TV starts on **Who's watching?**.
 
@@ -114,13 +114,15 @@ A kids profile shows only the apps a parent approved, and can limit screen time.
 - **Parent unlock lasts:** how long the parent PIN unlocks the TV past a limit.
 - **Change parent PIN** and **Turn off kids mode**.
 
+After 5 wrong tries in a row, a PIN can't be tried again for 30 seconds. Each further wrong try doubles the wait, up to 15 minutes.
+
 When time is up the TV shows **TV time is up for today** (or **It's bedtime**) with **Parent unlock** and **Switch profile**. Two things make the rules hold while another app is open: **usage access** for BanditBox (Kids settings links to it), and the BanditBox Home button service from [the Home button setup](#make-the-home-button-open-banditbox). Without the service the rules are checked only when BanditBox is on screen.
 
 ### Quick settings and the sleep timer
 
 **Quick settings** (next to Settings) has the things you reach for most: **Picture and display**, **Sound**, **Sleep timer**, **Inputs**, **Network & Internet**, **Switch profile** and **Start screensaver**.
 
-The **Sleep timer** pauses playback when time runs out and, with the Home button service on, puts the TV to sleep. While it runs, the time left shows next to the clock.
+The **Sleep timer** pauses playback when time runs out and, with the Home button service on, puts the TV to sleep. While it runs, the time left shows next to the clock. Turning the TV off yourself also ends the timer.
 
 ### Remote button shortcuts
 

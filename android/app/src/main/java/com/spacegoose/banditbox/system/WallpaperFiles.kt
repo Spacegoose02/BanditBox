@@ -18,8 +18,8 @@ class LoadedPicture(val bitmap: Bitmap, val accent: Int?)
 
 /**
  * Wallpaper pictures the user added on this TV. Each is stored once, by the SHA-256 of its
- * bytes, as media:sha256-<hex>: the same address the server uses, so a later sync can upload
- * it without renaming anything. Pictures are shrunk to 1920x1080 when added and drawn at
+ * bytes, as media:sha256-<hex>: the same address the server uses, so sync can pass it on to
+ * the other TVs without renaming anything. Pictures are shrunk to 1920x1080 when added and drawn at
  * 1280x720, so one wallpaper holds under 4 MB of RAM. Everything here does IO: call it off the
  * main thread.
  */
@@ -60,6 +60,24 @@ class WallpaperFiles(context: Context) {
             .map { it.name.removePrefix(PREFIX).removeSuffix(SUFFIX) }
 
     fun exists(sha256: String): Boolean = fileOf(sha256).isFile
+
+    /** The stored picture's file, or null when this TV doesn't have it. */
+    fun file(sha256: String): File? = fileOf(sha256).takeIf { it.isFile }
+
+    /** Stores a picture another TV added: [download] writes it to the file it is given. */
+    fun addSynced(sha256: String, download: (File) -> Unit) {
+        val target = fileOf(sha256)
+        dir.mkdirs()
+        val tmp = File(dir, "$sha256.part")
+        try {
+            download(tmp)
+            val sha = MessageDigest.getInstance("SHA-256").digest(tmp.readBytes()).joinToString("") { "%02x".format(it) }
+            if (sha != sha256) throw IOException("the picture was corrupted on the way")
+            if (!tmp.renameTo(target)) throw IOException("Couldn't save the picture")
+        } finally {
+            tmp.delete()
+        }
+    }
 
     /** The picture sized for drawing, or null when it's missing or unreadable. */
     fun load(sha256: String): LoadedPicture? {

@@ -8,6 +8,8 @@ data class ProfileSummary(
     val autoLogin: Boolean,
     /** A kids profile's approved apps; null for a normal profile. */
     val kidsApps: Set<String>? = null,
+    /** Hash of a kids profile's parent PIN; null for a normal profile or when none is set. */
+    val parentPin: String? = null,
 ) {
     val hasPin: Boolean get() = pinHash != null
     val isKids: Boolean get() = kidsApps != null
@@ -19,6 +21,7 @@ fun LayoutDocument.summary() = ProfileSummary(
     pinHash = profile.pin,
     autoLogin = profile.autoLogin,
     kidsApps = profile.kids?.approvedApps?.toSet(),
+    parentPin = profile.kids?.parentPin,
 )
 
 /** Which profile to open when the launcher starts. */
@@ -45,6 +48,15 @@ object Profiles {
         }
         return Startup.Open(profiles.firstOrNull { it.id == savedId }?.id ?: profiles.first().id)
     }
+
+    /**
+     * Hashes of the PINs that allow adding a profile from the picker; empty means no PIN is needed.
+     * A new profile has no limits, so while no profile is open yet (at boot) a TV with a kids
+     * profile asks for a parent PIN. With a profile open, whoever got to the picker already
+     * had an adult profile or typed the parent PIN.
+     */
+    fun pinsToAdd(profiles: List<ProfileSummary>, profileOpen: Boolean): List<String> =
+        if (profileOpen) emptyList() else profiles.mapNotNull { it.parentPin }.distinct()
 
     fun summaries(store: LayoutStore): List<ProfileSummary> =
         store.profileIds().mapNotNull { store.load(it)?.summary() }

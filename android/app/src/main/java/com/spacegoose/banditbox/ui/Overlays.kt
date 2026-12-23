@@ -6,7 +6,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import com.spacegoose.banditbox.PinGuard
 import com.spacegoose.banditbox.R
 import com.spacegoose.banditbox.apps.AppEntry
 import com.spacegoose.banditbox.apps.AppMenuAction
@@ -34,8 +36,10 @@ sealed interface Overlay {
     class TextInput(val title: String, val initial: String, val onDone: (String) -> Unit) : Overlay
     class Confirm(val title: String, val confirmLabel: String, val onConfirm: () -> Unit) : Overlay
 
-    /** Ask for an existing PIN; [onSuccess] runs only when it matches [pinHash]. */
-    class PinEntry(val title: String, val pinHash: String, val onSuccess: () -> Unit) : Overlay
+    /** Ask for an existing PIN; [onSuccess] runs only when it matches one of [pinHashes]. */
+    class PinEntry(val title: String, val pinHashes: List<String>, val onSuccess: () -> Unit) : Overlay {
+        constructor(title: String, pinHash: String, onSuccess: () -> Unit) : this(title, listOf(pinHash), onSuccess)
+    }
 
     /** Ask for a new PIN twice; [onDone] gets the PIN's hash. [title] replaces "New 4-digit PIN". */
     class NewPin(val title: String? = null, val onDone: (String) -> Unit) : Overlay
@@ -156,18 +160,23 @@ fun OverlayHost(overlay: Overlay, ctx: OverlayContext) {
             ),
             onDismiss = close,
         )
-        is Overlay.PinEntry -> PinDialog(
-            title = overlay.title,
-            onPin = { pin ->
-                val ok = PinHash.verify(pin, overlay.pinHash)
-                if (ok) {
-                    close()
-                    overlay.onSuccess()
-                }
-                ok
-            },
-            onDismiss = close,
-        )
+        is Overlay.PinEntry -> {
+            val context = LocalContext.current
+            val guard = remember { PinGuard(context) }
+            PinDialog(
+                title = overlay.title,
+                onPin = { pin ->
+                    val ok = guard.check(pin, overlay.pinHashes)
+                    if (ok) {
+                        close()
+                        overlay.onSuccess()
+                    }
+                    ok
+                },
+                onDismiss = close,
+                waitMs = { guard.waitMs(overlay.pinHashes) },
+            )
+        }
         is Overlay.NewPin -> NewPinDialog(title = overlay.title, onDone = { hash -> close(); overlay.onDone(hash) }, onDismiss = close)
         Overlay.Settings -> SettingsDialog(ctx)
         Overlay.QuickSettings -> QuickSettingsDialog(ctx)

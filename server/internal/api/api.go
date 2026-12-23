@@ -43,6 +43,8 @@ type Deps struct {
 	// Widgets runs the connectors; MediaDir holds the pictures they copied.
 	Widgets  *widgets.Manager
 	MediaDir string
+	// WallpaperDir holds wallpaper pictures uploaded by TVs.
+	WallpaperDir string
 	// HomeAssistant passes what the TVs are doing on to Home Assistant.
 	HomeAssistant *homeassistant.Bridge
 	Log           *slog.Logger
@@ -121,6 +123,7 @@ func NewHandler(d Deps) http.Handler {
 
 	mux.HandleFunc("GET /api/v1/widgets", s.device(s.deviceWidgets))
 	mux.HandleFunc("GET /api/v1/media/{sha}", s.device(s.deviceMedia))
+	mux.HandleFunc("PUT /api/v1/media/{sha}", s.device(s.uploadMedia))
 	mux.HandleFunc("GET /api/v1/device/me", s.device(s.deviceMe))
 	mux.HandleFunc("PUT /api/v1/device/apps", s.device(s.deviceApps))
 	mux.HandleFunc("GET /api/v1/device/installs", s.device(s.deviceInstalls))

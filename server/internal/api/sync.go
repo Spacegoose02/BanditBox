@@ -282,11 +282,14 @@ func (s *server) syncCreateProfile(w http.ResponseWriter, r *http.Request, d sto
 		writeError(w, http.StatusBadRequest, "profileId is missing or not a valid id")
 		return
 	}
-	l, err := s.Store.PutLayout(r.Context(), head.ProfileID, -1, doc)
+	l, created, err := s.Store.CreateProfileFrom(r.Context(), d.ID, head.ProfileID, doc)
+	if err == nil && !created && !d.AllowsProfile(l.ProfileID) {
+		err = store.ErrVersionConflict // it made this one, but may no longer use it
+	}
 	if s.layoutError(w, r, err) {
 		return
 	}
-	if len(d.Profiles) > 0 {
+	if len(d.Profiles) > 0 && !d.AllowsProfile(l.ProfileID) {
 		if err := s.Store.UpdateDevice(r.Context(), d.ID, d.Name, append(d.Profiles, l.ProfileID)); err != nil {
 			s.internal(w, r, err)
 			return

@@ -1,5 +1,6 @@
 package com.spacegoose.banditbox.ui
 
+import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,6 +11,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -30,6 +32,7 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.spacegoose.banditbox.R
 import com.spacegoose.banditbox.layout.PinHash
+import kotlinx.coroutines.delay
 
 private val DIGIT_KEYS = mapOf(
     Key.Zero to '0', Key.One to '1', Key.Two to '2', Key.Three to '3', Key.Four to '4',
@@ -41,19 +44,28 @@ private val DIGIT_KEYS = mapOf(
 /**
  * A 4-digit PIN pad. Works with the on-screen buttons or the remote's number keys.
  * [onPin] gets each complete PIN and returns false to reject it (the pad clears and says so).
+ * While [waitMs] is above 0 (too many wrong tries) digits do nothing and the time left shows.
  */
 @Composable
-fun PinDialog(title: String, onPin: (String) -> Boolean, onDismiss: () -> Unit) {
+fun PinDialog(title: String, onPin: (String) -> Boolean, onDismiss: () -> Unit, waitMs: () -> Long = { 0L }) {
     var entered by remember { mutableStateOf("") }
     var wrong by remember { mutableStateOf(false) }
+    var wait by remember { mutableLongStateOf(waitMs()) }
+    LaunchedEffect(wait > 0) {
+        while (wait > 0) {
+            delay(500)
+            wait = waitMs()
+        }
+    }
     val firstKey = remember { FocusRequester() }
 
     fun type(digit: Char) {
-        if (entered.length >= PinHash.PIN_LENGTH) return
+        if (wait > 0 || entered.length >= PinHash.PIN_LENGTH) return
         wrong = false
         entered += digit
         if (entered.length == PinHash.PIN_LENGTH) {
             if (!onPin(entered)) wrong = true
+            wait = waitMs()
             entered = ""
         }
     }
@@ -80,7 +92,11 @@ fun PinDialog(title: String, onPin: (String) -> Boolean, onDismiss: () -> Unit) 
                     style = MaterialTheme.typography.headlineMedium,
                 )
                 Text(
-                    text = if (wrong) stringResource(R.string.pin_wrong) else " ",
+                    text = when {
+                        wait > 0 -> stringResource(R.string.pin_wait, DateUtils.formatElapsedTime((wait + 999) / 1000))
+                        wrong -> stringResource(R.string.pin_wrong)
+                        else -> " "
+                    },
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodyMedium,
                 )

@@ -127,9 +127,15 @@ class SyncEngine(
                     is OpQueue.Entry.Create -> {
                         val doc = storeLock.withLock { store.load(e.profileId) }
                         if (doc != null) {
-                            val id = createOnServer(server, doc, renamed)
-                            versions[id] = 0
-                            createdNow += e.profileId
+                            val (id, created) = createOnServer(server, doc, renamed)
+                            if (LayoutJsonOps.fromJson(created.doc)?.copy(version = 0) == doc.copy(profileId = id, version = 0)) {
+                                versions[id] = created.version
+                                createdNow += e.profileId
+                            } else {
+                                // An earlier try got through but its reply was lost, and the profile has
+                                // changed since: the queued changes that follow still need sending.
+                                versions[id] = 0
+                            }
                             changed += setOf(e.profileId, id)
                         }
                         i++
@@ -158,7 +164,10 @@ class SyncEngine(
                             continue
                         }
                         val res = try {
-                            server.sendOps(id, base, ops)
+                            // Every batch names the version the changes were made against, not the one
+                            // the batch before it made, so the server still sees what they conflict with.
+                            // If a later batch fails, all are sent again; the server skips what it has.
+                            batches(ops).map { server.sendOps(id, base, it).also { r -> rejected += r.rejected } }.last()
                         } catch (ex: ServerException) {
                             if (ex.status == 403 || ex.status == 404) {
                                 sent = i
@@ -169,7 +178,6 @@ class SyncEngine(
                             val l = server.layout(id)
                             SyncApi.OpsResult(l.version, emptyList(), emptyList(), l.doc)
                         }
-                        rejected += res.rejected
                         storeLock.withLock { replaceKeepingNewer(id, res.doc, sentCount = i) }
                         versions[id] = res.version
                         changed += id
@@ -207,13 +215,35 @@ class SyncEngine(
         return Result.Synced(changed, rejected, renamed)
     }
 
-    /** Creates [doc] on the server. If its id is taken there, gives the local profile a new id. */
-    private suspend fun createOnServer(server: SyncApi, doc: LayoutDocument, renamed: MutableMap<String, String>): String {
+    /** Splits [ops] into batches the server takes: at most [MAX_OPS] changes and [MAX_BYTES] each. */
+    private fun batches(ops: List<Op>): List<List<Op>> {
+        val out = mutableListOf(mutableListOf<Op>())
+        var bytes = 0
+        for (op in ops) {
+            val size = op.toJson().toString().encodeToByteArray().size
+            if (out.last().isNotEmpty() && (out.last().size == MAX_OPS || bytes + size > MAX_BYTES)) {
+                out += mutableListOf<Op>()
+                bytes = 0
+            }
+            out.last() += op
+            bytes += size
+        }
+        return out
+    }
+
+    /**
+     * Creates [doc] on the server and returns its id and the server's copy. If the id is taken
+     * there by someone else's profile, gives the local profile a new id.
+     */
+    private suspend fun createOnServer(
+        server: SyncApi,
+        doc: LayoutDocument,
+        renamed: MutableMap<String, String>,
+    ): Pair<String, SyncApi.ServerLayout> {
         var current = doc
         repeat(3) {
             try {
-                server.createProfile(LayoutJsonOps.toJson(current))
-                return current.profileId
+                return current.profileId to server.createProfile(LayoutJsonOps.toJson(current))
             } catch (e: ServerException) {
                 if (e.status != 409) throw e
                 val newId = current.profileId.take(55) + "_" + (100000..999999).random()
@@ -244,5 +274,13 @@ class SyncEngine(
     fun signOut() {
         queue.clear()
         states.save(SyncState())
+    }
+
+    internal companion object {
+        /** The server refuses more changes than this in one request. */
+        const val MAX_OPS = 500
+
+        /** Well under the server's 1 MB limit on a request. */
+        const val MAX_BYTES = 512 * 1024
     }
 }
