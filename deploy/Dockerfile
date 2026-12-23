@@ -11,7 +11,7 @@ RUN npm run build
 
 # The Go stage runs on the build machine and cross-compiles, so multi-arch
 # builds need no emulation.
-FROM --platform=$BUILDPLATFORM golang:1.24-alpine AS server
+FROM --platform=$BUILDPLATFORM golang:1.25-alpine AS server
 ARG TARGETOS TARGETARCH
 ARG VERSION=dev
 WORKDIR /src/server

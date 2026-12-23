@@ -14,6 +14,7 @@
 		type Row,
 		type RowAlign
 	} from '$lib/layout';
+	import AiBuilder from '$lib/components/AiBuilder.svelte';
 	import AppList from '$lib/components/AppList.svelte';
 
 	const id = page.url.searchParams.get('id') ?? '';
@@ -106,6 +107,12 @@
 		} finally {
 			busy = false;
 		}
+	}
+
+	/** Puts a home screen from the AI builder in the editor, and saves it when asked to. */
+	async function applySuggestion(d: LayoutDoc, andSave: boolean) {
+		doc = prepare(d);
+		if (andSave) await save();
 	}
 
 	function addRow(type: 'apps' | 'watchnext' | 'widget' | 'recent') {
@@ -222,6 +229,8 @@
 			App names show once a paired TV has synced. Until then apps show by package name.
 		</p>
 	{/if}
+
+	<AiBuilder {doc} {apps} {feeds} disabled={busy} onuse={applySuggestion} />
 
 	<section class="panel">
 		<h2>Profile</h2>

@@ -52,7 +52,8 @@ The aim is a fast, ad-free launcher you'd actually use every day.
 - [x] "Sign in to sync" in the launcher's settings
 - [x] Offline-first sync: a local cache, a queue of offline changes, and conflict rules (see handoff.md)
 - [x] Web layout editor for each profile
-- [ ] A live preview in the editor
+- [ ] A live preview in the editor (the AI builder has a sketch; the editor itself is still to do)
+- [x] AI home screen builder: describe it, preview it, save it (needs your own Claude API key)
 - [x] Push a profile to all TVs, and choose which profiles each TV gets
 - Per-device overrides: deferred (decided 2026-11-18), since choosing profiles per TV covers it for now
 - [x] Server-side backups: daily snapshots and restore

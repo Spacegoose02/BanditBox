@@ -26,6 +26,9 @@ Everything is JSON under `/api/v1`. Errors look like `{"error": "..."}`.
 | `GET /profiles/{id}/history` | | earlier documents, newest first (up to 50) |
 | `DELETE /profiles/{id}` | | 204. The last profile can't be deleted |
 | `POST /profiles/{id}/push` | | 204. Push to all TVs: changes TVs made before now and haven't sent yet are refused as stale, so every TV ends up with the server's copy |
+| `POST /profiles/{id}/suggest` | `{prompt, doc?}`; `doc` is the document being edited, the saved one by default | `{doc, look, summary, notes}`: a home screen designed by Claude, not saved. `look` has the colors for a preview and `notes` says what was left out. Save `doc` with `PUT`. 409 without an API key, 429 while another one runs, 502 `{error}` when the Claude API fails |
+| `GET /ai` | | `{hasKey, model}`. The key is never sent back |
+| `PUT /ai` | `{key}` | The same as `GET`. The key is checked with the Claude API first (502 if it doesn't work); an empty one removes it |
 | `GET /backups` | | Saved backups, newest first: `[{name, size, created, profiles}]`. The server makes one a day when something changed and keeps 30 |
 | `POST /backups` | | 201, a new backup |
 | `GET /backups/{name}` | | The backup file (same format as a TV backup, `schema/backup.schema.json`) |

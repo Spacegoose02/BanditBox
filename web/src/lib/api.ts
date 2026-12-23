@@ -203,7 +203,42 @@ export interface HomeAssistantView extends HomeAssistantConfig {
 	};
 }
 
+/** Whether the AI builder is set up. The key itself is never returned. */
+export interface AiView {
+	hasKey: boolean;
+	model: string;
+}
+
+/** The colors a layout is drawn with, for the preview. */
+export interface Look {
+	theme: string;
+	background: string;
+	surface: string;
+	text: string;
+	accent: string;
+	/** The wallpaper's name, empty for none. */
+	wallpaper: string;
+	/** Colors of a built-in wallpaper; missing for the user's own picture. */
+	palette?: string[];
+}
+
+export interface Suggestion {
+	doc: Layout;
+	look: Look;
+	summary: string;
+	notes: string[];
+}
+
 export const api = {
+	ai: () => request<AiView>('GET', '/ai'),
+	/** Saves the API key; an empty one removes it. */
+	saveAiKey: (key: string) => request<AiView>('PUT', '/ai', { key }),
+	suggest: (doc: Layout, prompt: string) =>
+		request<Suggestion>('POST', `/profiles/${encodeURIComponent(doc.profileId)}/suggest`, {
+			prompt,
+			doc
+		}),
+
 	homeAssistant: () => request<HomeAssistantView>('GET', '/homeassistant'),
 	saveHomeAssistant: (c: HomeAssistantConfig & { clearPassword?: boolean }) =>
 		request<HomeAssistantView>('PUT', '/homeassistant', c),

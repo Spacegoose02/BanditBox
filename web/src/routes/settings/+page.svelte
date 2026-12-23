@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { api } from '$lib/api';
 	import { session } from '$lib/session.svelte';
+	import AiPanel from '$lib/components/AiPanel.svelte';
 	import BackupsPanel from '$lib/components/BackupsPanel.svelte';
 
 	let current = $state('');
@@ -33,6 +34,8 @@
 <h1>Settings</h1>
 
 <BackupsPanel />
+
+<AiPanel />
 
 <form class="panel" onsubmit={change}>
 	<h2>Change password</h2>

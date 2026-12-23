@@ -29,6 +29,12 @@ type env struct {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
+	return newEnvWith(t, func(*Deps) {})
+}
+
+// newEnvWith is newEnv with a change to what the API runs with.
+func newEnvWith(t *testing.T, change func(*Deps)) *env {
+	t.Helper()
 	ctx := context.Background()
 	st, err := store.Open(ctx, t.TempDir())
 	if err != nil {
@@ -40,7 +46,9 @@ func newEnv(t *testing.T) *env {
 	}
 	au := auth.New(st)
 	backups := &backup.Manager{Dir: filepath.Join(t.TempDir(), "backups"), Store: st, Version: "test"}
-	srv := httptest.NewServer(NewHandler(Deps{Version: "test", Store: st, Auth: au, Pairing: pairing.New(st), Backups: backups, APKDir: filepath.Join(t.TempDir(), "apks"), WallpaperDir: filepath.Join(t.TempDir(), "wallpapers")}))
+	deps := Deps{Version: "test", Store: st, Auth: au, Pairing: pairing.New(st), Backups: backups, APKDir: filepath.Join(t.TempDir(), "apks"), WallpaperDir: filepath.Join(t.TempDir(), "wallpapers")}
+	change(&deps)
+	srv := httptest.NewServer(NewHandler(deps))
 	t.Cleanup(srv.Close)
 	jar, _ := cookiejar.New(nil)
 	return &env{t: t, srv: srv, auth: au, c: &http.Client{Jar: jar}}

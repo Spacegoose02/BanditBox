@@ -7,6 +7,7 @@ package schema
 //go:generate cp ../../../schema/layout.schema.json layout.schema.json
 //go:generate cp ../../../schema/op.schema.json op.schema.json
 //go:generate cp ../../../schema/widget-feed.schema.json widget-feed.schema.json
+//go:generate cp ../../../schema/themes.json themes.json
 
 import (
 	"bytes"
@@ -24,6 +25,10 @@ var (
 	opSchema []byte
 	//go:embed widget-feed.schema.json
 	feedSchema []byte
+	// Themes is the catalog of theme presets and wallpaper packs.
+	//
+	//go:embed themes.json
+	Themes []byte
 )
 
 type compiled struct {
