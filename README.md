@@ -88,7 +88,7 @@ The image is `ghcr.io/spacegoose02/banditbox` (amd64 and arm64, about 23 MB, abo
 
 #### From source
 
-Needs Go 1.24+.
+Needs Go 1.25+.
 
 ```sh
 cd server

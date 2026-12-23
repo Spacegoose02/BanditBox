@@ -221,6 +221,10 @@ The layout editor changes a profile's home screen from a browser. Press **Save**
 - **Folders:** name a folder and fill it with apps. Add the folder to an apps row like an app.
 - **Hidden apps:** apps that don't show in All apps on this profile.
 
+**Design with AI**, at the top of the editor, builds the home screen from a description such as "streaming apps in one big row, continue watching under it, and a dark blue space look". It shows a preview; ask for changes until it looks right, then **Save to TVs**, **Edit it first** or **Discard**. Nothing reaches a TV before you save. It arranges rows, folders, hidden apps, the theme, the wallpaper and the weather, using only apps installed on your TVs. On a kids profile it uses only approved apps.
+
+It needs your own Claude API key from the [Claude Console](https://platform.claude.com/), added under **Settings → AI home screen builder**. Anthropic bills that account for each request, and its organization must allow 30-day data retention, which the model (Claude Opus 5.6) requires. A request sends your description, the names of installed apps and widget feeds, and the profile's rows, folders and theme. The profile's name, PINs and kids rules stay on your server.
+
 If someone changed the same profile on a TV while you were editing, the editor tells you rather than overwriting their change.
 
 ### Install apps and BanditBox updates

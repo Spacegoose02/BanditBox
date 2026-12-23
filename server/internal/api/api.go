@@ -10,7 +10,9 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 
+	"github.com/spacegoose02/banditbox/server/internal/ai"
 	"github.com/spacegoose02/banditbox/server/internal/auth"
 	"github.com/spacegoose02/banditbox/server/internal/backup"
 	"github.com/spacegoose02/banditbox/server/internal/homeassistant"
@@ -36,6 +38,8 @@ type Deps struct {
 	Store   *store.Store
 	Auth    *auth.Auth
 	Pairing *pairing.Manager
+	// AI suggests home screens; it needs the admin's own API key.
+	AI      *ai.Builder
 	Hub     *hub.Hub
 	Backups *backup.Manager
 	// APKDir holds APKs uploaded to install on TVs.
@@ -52,6 +56,8 @@ type Deps struct {
 
 type server struct {
 	Deps
+	// aiBusy lets one home screen suggestion run at a time.
+	aiBusy sync.Mutex
 }
 
 // NewHandler returns the root HTTP handler for the API.
@@ -68,7 +74,10 @@ func NewHandler(d Deps) http.Handler {
 	if d.HomeAssistant == nil {
 		d.HomeAssistant = homeassistant.New(d.Store, d.Log)
 	}
-	s := &server{d}
+	if d.AI == nil {
+		d.AI = &ai.Builder{}
+	}
+	s := &server{Deps: d}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/health", s.health)
 
@@ -85,6 +94,9 @@ func NewHandler(d Deps) http.Handler {
 	mux.HandleFunc("GET /api/v1/profiles/{id}/history", s.admin(s.layoutHistory))
 	mux.HandleFunc("DELETE /api/v1/profiles/{id}", s.admin(s.deleteProfile))
 	mux.HandleFunc("POST /api/v1/profiles/{id}/push", s.admin(s.pushProfile))
+	mux.HandleFunc("POST /api/v1/profiles/{id}/suggest", s.admin(s.suggestLayout))
+	mux.HandleFunc("GET /api/v1/ai", s.admin(s.getAI))
+	mux.HandleFunc("PUT /api/v1/ai", s.admin(s.putAI))
 
 	mux.HandleFunc("GET /api/v1/backups", s.admin(s.listBackups))
 	mux.HandleFunc("POST /api/v1/backups", s.admin(s.createBackup))
