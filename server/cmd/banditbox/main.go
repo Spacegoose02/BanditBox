@@ -82,7 +82,8 @@ func main() {
 		Addr: addr,
 		Handler: api.NewHandler(api.Deps{
 			Version: version, Store: st, Auth: au, Pairing: pairing.New(st), Hub: hb, Backups: backups,
-			APKDir: filepath.Join(dataDir, "apks"), Widgets: wm, MediaDir: mediaDir, HomeAssistant: ha, Log: log,
+			APKDir: filepath.Join(dataDir, "apks"), Widgets: wm, MediaDir: mediaDir,
+			WallpaperDir: filepath.Join(dataDir, "wallpapers"), HomeAssistant: ha, Log: log,
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}

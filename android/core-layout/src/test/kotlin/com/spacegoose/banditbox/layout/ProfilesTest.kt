@@ -56,6 +56,14 @@ class ProfilesTest {
     }
 
     @Test
+    fun addingFromTheBootPickerNeedsAParentPinWhenThereAreKids() {
+        val kids = p("k").copy(kidsApps = emptySet(), parentPin = "hash")
+        assertEquals(listOf("hash"), Profiles.pinsToAdd(listOf(p("a"), kids, kids.copy(id = "k2")), profileOpen = false))
+        assertEquals(emptyList<String>(), Profiles.pinsToAdd(listOf(p("a"), kids), profileOpen = true))
+        assertEquals(emptyList<String>(), Profiles.pinsToAdd(listOf(p("a"), p("b")), profileOpen = false))
+    }
+
+    @Test
     fun pinHashVerifiesOnlyTheRightPin() {
         val stored = PinHash.hash("1234")
         assertTrue(PinHash.verify("1234", stored))

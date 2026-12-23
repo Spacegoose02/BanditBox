@@ -66,6 +66,7 @@
     <string name="pin_new">New 4-digit PIN</string>
     <string name="pin_confirm">Enter the PIN again</string>
     <string name="pin_wrong">That PIN didn\'t match. Try again.</string>
+    <string name="pin_wait">Too many wrong tries. Wait %1$s</string>
     <string name="launch_on_boot_on">Launch on boot</string>
     <string name="launch_on_boot_off">Don\'t launch on boot</string>
 

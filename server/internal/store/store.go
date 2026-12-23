@@ -141,6 +141,8 @@ var migrations = []string{
 		key   TEXT PRIMARY KEY,
 		value TEXT NOT NULL
 	) STRICT;`,
+	// The TV that made the profile, so its retry of a create whose reply got lost is recognized.
+	`ALTER TABLE profiles ADD COLUMN created_by TEXT NOT NULL DEFAULT '';`,
 }
 
 func (s *Store) migrate(ctx context.Context) error {

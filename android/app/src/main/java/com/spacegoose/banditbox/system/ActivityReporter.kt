@@ -12,6 +12,7 @@ import android.os.Looper
 import android.os.PowerManager
 import com.spacegoose.banditbox.guard.Guard
 import com.spacegoose.banditbox.guard.GuardStatus
+import com.spacegoose.banditbox.guard.SleepTimer
 import com.spacegoose.banditbox.sync.TvActivity
 
 /**
@@ -51,6 +52,8 @@ class ActivityReporter(context: Context, private val send: (TvActivity) -> Unit)
                 main.post(poll)
             } else {
                 playing = false
+                // The TV is off already: time left over must not turn it off after it's next turned on.
+                SleepTimer.set(app, null)
             }
             changed()
         }

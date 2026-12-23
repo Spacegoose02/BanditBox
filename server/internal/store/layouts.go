@@ -73,6 +73,30 @@ func (s *Store) GetLayout(ctx context.Context, profileID string) (Layout, error)
 // that must not exist yet. The saved document's version is baseVersion+1 and its
 // profileId is forced to match. The previous document is kept in history.
 func (s *Store) PutLayout(ctx context.Context, profileID string, baseVersion int64, doc json.RawMessage) (Layout, error) {
+	return s.putLayout(ctx, profileID, baseVersion, doc, "")
+}
+
+// CreateProfileFrom saves a profile made on a TV. If that same TV already made it (the
+// reply to its first try got lost), the stored layout is returned unchanged, so the
+// retry doesn't end in a second copy, and created is false. Any other profile with the
+// id is ErrVersionConflict.
+func (s *Store) CreateProfileFrom(ctx context.Context, deviceID, profileID string, doc json.RawMessage) (l Layout, created bool, err error) {
+	l, err = s.putLayout(ctx, profileID, -1, doc, deviceID)
+	if !errors.Is(err, ErrVersionConflict) {
+		return l, err == nil, err
+	}
+	var by string
+	if err := s.db.QueryRowContext(ctx, `SELECT created_by FROM profiles WHERE id = ?`, profileID).Scan(&by); err != nil {
+		return Layout{}, false, err
+	}
+	if by != deviceID {
+		return Layout{}, false, ErrVersionConflict
+	}
+	l, err = s.GetLayout(ctx, profileID)
+	return l, false, err
+}
+
+func (s *Store) putLayout(ctx context.Context, profileID string, baseVersion int64, doc json.RawMessage, createdBy string) (Layout, error) {
 	var m map[string]any
 	if err := json.Unmarshal(doc, &m); err != nil {
 		return Layout{}, &ValidationError{Err: fmt.Errorf("not a JSON object: %w", err)}
@@ -122,6 +146,11 @@ func (s *Store) PutLayout(ctx context.Context, profileID string, baseVersion int
 	}
 	if err := saveVersion(ctx, tx, profileID, next, raw, exists, current, prevDoc, now); err != nil {
 		return Layout{}, err
+	}
+	if createdBy != "" {
+		if _, err := tx.ExecContext(ctx, `UPDATE profiles SET created_by = ? WHERE id = ?`, createdBy, profileID); err != nil {
+			return Layout{}, err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return Layout{}, err
@@ -223,6 +252,16 @@ func (s *Store) EnsureDefaultProfile(ctx context.Context) error {
 	}`)
 	_, err := s.PutLayout(ctx, DefaultProfileID, -1, doc)
 	return err
+}
+
+// UsesMedia reports whether any profile's layout, or an earlier version kept in its
+// history, refers to the picture media:sha256-<sha>.
+func (s *Store) UsesMedia(ctx context.Context, sha string) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM profiles WHERE instr(doc, ?1)) OR EXISTS (SELECT 1 FROM layout_history WHERE instr(doc, ?1))`,
+		"media:sha256-"+sha).Scan(&n)
+	return n != 0, err
 }
 
 // ValidationError means a document doesn't match the schema.

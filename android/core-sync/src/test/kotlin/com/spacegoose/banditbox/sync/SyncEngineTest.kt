@@ -24,6 +24,11 @@ private class FakeServer : SyncApi {
     var fresh = false
     var offline = false
     var duringSendOps: () -> Unit = {}
+
+    /** The next create reaches the server, but its reply doesn't reach the TV. */
+    var loseCreateReply = false
+    val madeByThisTV = mutableSetOf<String>()
+    val batches = mutableListOf<Pair<Long, Int>>()
     val received = mutableListOf<Op>()
 
     private fun check() {
@@ -48,6 +53,8 @@ private class FakeServer : SyncApi {
 
     override fun sendOps(profileId: String, baseVersion: Long, ops: List<Op>): SyncApi.OpsResult {
         check()
+        if (ops.size > 500) throw ServerException(413, "send at most 500 ops per batch")
+        batches += baseVersion to ops.size
         duringSendOps()
         received += ops
         val (v, d) = layouts.getValue(profileId)
@@ -68,8 +75,14 @@ private class FakeServer : SyncApi {
     override fun createProfile(doc: JsonObject): SyncApi.ServerLayout {
         check()
         val id = (doc["profileId"] as JsonPrimitive).content
+        if (id in madeByThisTV) return layout(id)
         if (id in layouts) throw ServerException(409, "exists")
         put(doc, 0)
+        madeByThisTV += id
+        if (loseCreateReply) {
+            loseCreateReply = false
+            throw IOException("connection reset")
+        }
         return SyncApi.ServerLayout(id, 0, layouts.getValue(id).second)
     }
 
@@ -191,6 +204,34 @@ class SyncEngineTest {
         assertEquals("Mine", store.load(newId)!!.profile.name)
         assertEquals("Mine", (server.layouts.getValue(newId).second["profile"]!!.jsonObject["name"] as JsonPrimitive).content)
         assertEquals("Someone else's", store.load("p_2")!!.profile.name) // the server's p_2 arrives too
+    }
+
+    @Test
+    fun aLongQueueIsSentInBatchesTheServerTakes() {
+        initialized()
+        val base = states.load().versions.getValue(DefaultLayout.PROFILE_ID)
+        for (i in 1..1201) store.save(LayoutEdits.renameProfile(store.load(DefaultLayout.PROFILE_ID)!!, "Name $i"))
+
+        assertTrue(sync() is SyncEngine.Result.Synced)
+        assertEquals(listOf(base to 500, base to 500, base to 201), server.batches)
+        assertTrue(queue.entries().isEmpty())
+        assertEquals("Name 1201", store.load(DefaultLayout.PROFILE_ID)!!.profile.name)
+    }
+
+    @Test
+    fun aProfileWhoseCreateReplyWasLostIsNotDuplicated() {
+        initialized()
+        store.save(DefaultLayout.create(emptyList(), profileId = "p_9", name = "Den"))
+        server.loseCreateReply = true
+        assertTrue(sync() is SyncEngine.Result.Offline)
+
+        // An edit made before the retry must still reach the server.
+        store.save(LayoutEdits.renameProfile(store.load("p_9")!!, "Cinema"))
+        val r = sync() as SyncEngine.Result.Synced
+        assertTrue(r.renamed.isEmpty())
+        assertEquals(setOf(DefaultLayout.PROFILE_ID, "p_9"), server.layouts.keys)
+        assertEquals("Cinema", LayoutJsonOps.fromJson(server.layouts.getValue("p_9").second)!!.profile.name)
+        assertEquals("Cinema", store.load("p_9")!!.profile.name)
     }
 
     @Test

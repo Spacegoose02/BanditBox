@@ -12,6 +12,7 @@ import kotlinx.serialization.json.put
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.WebSocket
@@ -62,6 +63,28 @@ class HttpSyncApi(
     /** Downloads an APK this TV was sent into [dest]. */
     fun downloadApk(sha256: String, dest: File) {
         call(request("/device/apks/$sha256").get().build()).use { res ->
+            val body = res.body ?: throw IOException("empty reply")
+            dest.outputStream().use { out -> body.byteStream().copyTo(out) }
+        }
+    }
+
+    /** True when the server has the picture media:sha256-[sha256]. */
+    fun hasMedia(sha256: String): Boolean = try {
+        call(request("/media/$sha256").head().build()).close()
+        true
+    } catch (e: ServerException) {
+        if (e.status != 404) throw e
+        false
+    }
+
+    /** Gives the server a wallpaper picture, so the other TVs can fetch it. */
+    fun uploadMedia(sha256: String, file: File) {
+        call(request("/media/$sha256").put(file.asRequestBody("image/jpeg".toMediaType())).build()).close()
+    }
+
+    /** Downloads the picture media:sha256-[sha256] into [dest]. */
+    fun downloadMedia(sha256: String, dest: File) {
+        call(request("/media/$sha256").get().build()).use { res ->
             val body = res.body ?: throw IOException("empty reply")
             dest.outputStream().use { out -> body.byteStream().copyTo(out) }
         }

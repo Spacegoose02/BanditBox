@@ -198,3 +198,30 @@ func TestTVSeedsAndManagesProfiles(t *testing.T) {
 		t.Fatalf("delete not allowed = %d", c)
 	}
 }
+
+func TestTVRetriesACreate(t *testing.T) {
+	e := newEnv(t)
+	e.signIn()
+	first, firstID := e.pairTV([]string{"p_default"})
+	second, _ := e.pairTV(nil)
+	doc := raw(`{"schema":1,"profileId":"p_den","version":0,"profile":{"name":"Den"},"rows":[]}`)
+
+	var l layoutResponse
+	if c := e.tvPost("/api/v1/sync/profiles", first, doc, nil); c != 201 {
+		t.Fatalf("create = %d", c)
+	}
+	// The reply got lost: the same TV gets its profile, another TV is told the id is taken.
+	if c := e.tvPost("/api/v1/sync/profiles", first, doc, &l); c != 201 || l.ProfileID != "p_den" || l.Version != 0 {
+		t.Fatalf("retry = %d %+v", c, l)
+	}
+	if c := e.tvPost("/api/v1/sync/profiles", second, doc, nil); c != 409 {
+		t.Fatalf("other TV = %d", c)
+	}
+	// Once the TV may no longer use the profile, a create doesn't give it back.
+	if c := e.do("PATCH", "/api/v1/devices/"+firstID, map[string]any{"name": "TV", "profiles": []string{"p_default"}}, nil); c != 200 {
+		t.Fatalf("limit TV = %d", c)
+	}
+	if c := e.tvPost("/api/v1/sync/profiles", first, doc, nil); c != 409 {
+		t.Fatalf("after losing access = %d", c)
+	}
+}

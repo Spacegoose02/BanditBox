@@ -519,7 +519,9 @@ fun BanditBoxApp(deps: LauncherDeps, homePresses: Int, request: ShowRequest?, fo
     val wallpaperFiles = remember { WallpaperFiles(context) }
     val wallpaperRef = ThemeResolver.wallpaperOf(doc?.theme)
     var picture by remember { mutableStateOf<LoadedPicture?>(null) }
-    LaunchedEffect(wallpaperRef) {
+    val noPictures = remember { MutableStateFlow(0) }
+    val picturesVersion by (deps.sync?.picturesVersion ?: noPictures).collectAsState()
+    LaunchedEffect(wallpaperRef, picturesVersion) {
         val media = wallpaperRef as? WallpaperRef.Media
         picture = if (media == null) null else withContext(Dispatchers.IO) { wallpaperFiles.load(media.sha256) }
     }
@@ -943,7 +945,15 @@ fun BanditBoxApp(deps: LauncherDeps, homePresses: Int, request: ShowRequest?, fo
                 profiles = profilesView,
                 currentId = profileId ?: deps.settings.currentProfileId,
                 onPick = ::pick,
-                onAdd = { overlay = Overlay.TextInput(context.getString(R.string.new_profile_name), "") { profileActions.add(it) } },
+                onAdd = {
+                    val askName = Overlay.TextInput(context.getString(R.string.new_profile_name), "") { profileActions.add(it) }
+                    val pins = Profiles.pinsToAdd(profilesView, profileOpen = profileId != null)
+                    overlay = if (pins.isEmpty()) {
+                        askName
+                    } else {
+                        Overlay.PinEntry(context.getString(R.string.kids_parent_pin), pins) { overlay = askName }
+                    }
+                },
             )
         } else if (currentDoc != null && lock != null) {
             KidsLockScreen(
